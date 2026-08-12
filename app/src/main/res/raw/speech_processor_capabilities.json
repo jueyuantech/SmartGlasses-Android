@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "processors": [
+    {
+      "id": "azure.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-Hans",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "zh-CN" },
+        { "langId": "zh-Hant", "vendorTag": "zh-TW" },
+        { "langId": "en", "vendorTag": "en-US" },
+        { "langId": "ja", "vendorTag": "ja-JP" },
+        { "langId": "ko", "vendorTag": "ko-KR" }
+      ]
+    },
+    {
+      "id": "azure.audio.translate",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSLATE",
+      "defaultSourceLanguage": "zh-Hans",
+      "defaultTargetLanguage": "en",
+      "sourceLanguages": [
+        {
+          "langId": "zh-Hans",
+          "vendorTag": "zh-Hans",
+          "targets": [
+            { "langId": "en", "vendorTag": "en" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" }
+          ]
+        },
+        {
+          "langId": "en",
+          "vendorTag": "en",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "ja", "vendorTag": "ja" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "iflytek.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-Hans",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "zh_cn" },
+        { "langId": "zh-Hant", "vendorTag": "zh_tw" },
+        { "langId": "en", "vendorTag": "en_us" },
+        { "langId": "ja", "vendorTag": "ja_jp" },
+        { "langId": "ko", "vendorTag": "ko_kr" }
+      ]
+    },
+    {
+      "id": "aispeech.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-Hans",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "Chinese" }
+      ]
+    },
+    {
+      "id": "niu.text.translate",
+      "category": "TEXT_TO_TEXT",
+      "task": "TRANSLATE",
+      "defaultSourceLanguage": "zh-Hans",
+      "defaultTargetLanguage": "en",
+      "sourceLanguages": [
+        {
+          "langId": "zh-Hans",
+          "vendorTag": "cn",
+          "targets": [
+            { "langId": "en", "vendorTag": "en" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" }
+          ]
+        },
+        {
+          "langId": "en",
+          "vendorTag": "en",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "cn" }
+          ]
+        }
+      ]
+    }
+  ]
+}

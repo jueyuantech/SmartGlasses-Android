@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "languages": [
+    { "id": "zh-Hans", "title": "中文", "listeningText": "正在听...", "textDirection": 0 },
+    { "id": "zh-Hant", "title": "中文（繁体）", "listeningText": "正在听...", "textDirection": 0 },
+    { "id": "en", "title": "English", "listeningText": "Listening...", "textDirection": 0 },
+    { "id": "ja", "title": "日本語", "listeningText": "聞いています...", "textDirection": 0 },
+    { "id": "ko", "title": "한국어", "listeningText": "듣고 있어요...", "textDirection": 0 },
+    { "id": "de", "title": "Deutsch", "listeningText": "Hore...", "textDirection": 0 },
+    { "id": "fr", "title": "Français", "listeningText": "Ecoute...", "textDirection": 0 },
+    { "id": "it", "title": "Italiano", "listeningText": "Ascoltando...", "textDirection": 0 },
+    { "id": "ru", "title": "Русский", "listeningText": "Слушаю...", "textDirection": 0 },
+    { "id": "es", "title": "Español", "listeningText": "Escuchando...", "textDirection": 0 },
+    { "id": "ar", "title": "العربية", "listeningText": "أستمع...", "textDirection": 1 }
+  ]
+}

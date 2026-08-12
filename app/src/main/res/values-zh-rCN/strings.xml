@@ -1,0 +1,744 @@
+<resources>
+    <string name="app_name">SmartGlasses</string>
+    <string name="title_profile">我的</string>
+
+    <string name="tips_more">了解更多</string>
+
+    <string name="connect_device">连接</string>
+    <string name="disconnect_device">断开</string>
+
+    <string name="listen_start">开始转写</string>
+    <string name="listen_stop">停止转写</string>
+
+    <string name="device_manager">设备管理</string>
+
+    <string name="device_add">添加眼镜</string>
+    <string name="device_connect">连接设备</string>
+    <string name="device_remove">移除设备</string>
+
+    <string name="bt_state_connected">已连接</string>
+    <string name="bt_state_disconnected">未连接</string>
+    <string name="bt_state_search_connecting">搜索连接中...</string>
+    <string name="bt_state_connecting">连接中…</string>
+    <string name="bt_state_connecting_init">正在初始化…</string>
+    <string name="bt_state_connecting_sync">正在同步…</string>
+
+    <string name="btn_search">搜索</string>
+    <string name="btn_searching">搜索中…</string>
+
+    <string name="tips_power_on">请将设备开机，等待中…</string>
+    <string name="scan_empty_idle">点击搜索添加眼镜</string>
+    <string name="scan_empty_searching">正在搜索眼镜，请确保设备已开机并靠近手机</string>
+    <string name="scan_empty_no_result">未找到眼镜，请确认已开机并重试</string>
+    <string name="tips_no_device_found">设备未找到，请开机后重试！</string>
+    <string name="tips_no_device_connected">眼镜未连接，请先连接已添加设备</string>
+    <string name="tips_no_device_selected">未选中设备</string>
+    <string name="tips_no_device_bound">尚未添加眼镜</string>
+    <string name="tips_connect">是否连接到 %1$s ?</string>
+    <string name="go_connect">去连接</string>
+    <string name="tips_connecting">连接中…</string>
+    <string name="tips_connected">连接到 %1$s 成功</string>
+    <string name="tips_connect_failed">连接失败，请重试</string>
+    <string name="tips_bluetooth_unavailable">当前设备不支持蓝牙，请更换设备后重试</string>
+    <string name="tips_bluetooth_disabled">蓝牙未开启，请先打开蓝牙后重试</string>
+    <string name="dialog_enable_bluetooth_message">蓝牙未开启，打开后可搜索并连接眼镜</string>
+    <string name="dialog_enable_bluetooth_positive">去开启</string>
+    <string name="tips_scan_retry_after_power_on">未找到眼镜，请确认眼镜已开机并靠近手机后重试</string>
+    <string name="tips_remote_view_switch_failed">进入眼镜页面失败，请重试</string>
+    <string name="tips_ai_service_failed">AI 服务暂时不可用，请稍后重试</string>
+    <string name="tips_follow_service_failed">跟读已停止，请检查网络或设备连接后重试</string>
+    <string name="tips_remote_config_sync_failed">同步眼镜配置失败，请重试</string>
+    <string name="tips_remove">是否将设备移除?</string>
+    <string name="tips_removed">已将设备移除</string>
+    <string name="dialog_title_factory_reset">确认恢复出厂设置？</string>
+    <string name="dialog_message_factory_reset">恢复出厂设置后，眼镜上的数据和设置将被清除，设备也会忘记当前手机。完成后需要重新配对并在 App 中重新绑定后才能继续使用。</string>
+    <string name="toast_factory_reset_sent">恢复出厂设置指令已发送，请重新配对并绑定设备。</string>
+    <string name="tips_coming">敬请期待</string>
+    <string name="tips_switched">已切换至%1$s</string>
+    <string name="tips_switched_and_restart">已切换至%1$s，重启生效</string>
+
+    <string name="tips_stt_err_device_connection_lost">设备已断开，请连接后重试</string>
+    <string name="tips_stt_err_permission_not_granted">请授权应用访问麦克风后重试，用于语音识别</string>
+    <string name="tips_stt_err_recorder_illegal_arg">音频参数异常，请重试</string>
+    <string name="tips_stt_err_recorder_illegal_state">音频状态异常，请重试</string>
+    <string name="tips_stt_err_no_network_connection">无网络连接，请检查后重试</string>
+    <string name="tips_stt_err_hfp_lost">连接麦克风失败，请检查手机蓝牙与设备的媒体音频已连接后重试</string>
+    <string name="tips_stt_err_hfp_mismatch">连接麦克风失败，当前手机蓝牙连接了其他设备的媒体音频，请检查后重试</string>
+    <string name="tips_stt_err_hfp_check_timeout">连接麦克风失败，请检查设备蓝牙连接状态超时，请重试</string>
+    <string name="tips_stt_err_service_req_timeout">连接服务超时，请重试</string>
+    <string name="tips_stt_err_service_auth_failed">登录信息已过期，请登录后重试</string>
+    <string name="tips_stt_err_service_req_failed">连接服务失败，请重试</string>
+    <string name="tips_stt_err_key_not_found">连接服务失败（4002），请在‘用户反馈’中提交该问题</string>
+    <string name="tips_stt_err_key_empty">连接服务失败（4003），请在‘用户反馈’中提交该问题</string>
+    <string name="tips_stt_err_key_parser">连接服务失败（4004），请在‘用户反馈’中提交该问题</string>
+    <string name="tips_stt_err_unknown">未知异常，请重试</string>
+    <string name="tips_device_screen_off_blocked">眼镜已熄屏，请先唤醒后再操作</string>
+
+    <string name="tips_stt_err_loading">服务加载中...(%1$d/%2$d)</string>
+
+    <string name="notification_title_device_not_connected">智能眼镜未连接</string>
+    <string name="notification_content_device_not_connected">连接后体验更多功能</string>
+    <string name="notification_title_device_connected">智能眼镜已连接</string>
+    <string name="notification_content_device_connected">欢迎使用SmartGlasses</string>
+
+    <string name="tips_venus_file_remove">是否移除 %1$s ?</string>
+    <string name="tips_venus_file_removed">已移除</string>
+    <string name="tips_venus_folder_create">Create a new folder under %1$s</string>
+
+    <string name="btn_sure">确定</string>
+    <string name="btn_cancel">取消</string>
+
+    <string name="str_listening">正在听...</string>
+
+    <string name="title_touch_pad">触摸板</string>
+    <string name="summery_touch_pad_floating">悬浮窗模拟触摸板</string>
+    <string name="title_auto_connect">自动连接</string>
+    <string name="summery_auto_connect">设备断开后自动重连</string>
+    <string name="title_system_recovery">系统恢复</string>
+    <string name="summary_system_recovery">眼镜无法正常开机时，通过眼镜盒进行恢复</string>
+    <string name="title_touch_pad_single">单击：确认</string>
+    <string name="title_touch_pad_double">双击：返回</string>
+    <string name="title_touch_pad_long">长按：主界面</string>
+    <string name="title_touch_pad_slip">滑动：切换</string>
+
+    <string name="dialog_title_system_recovery">系统恢复</string>
+    <string name="dialog_message_system_recovery">• 适用于眼镜无法正常开机的情况\n• 请将眼镜放入眼镜盒，并确认眼镜盒电量充足\n• 恢复过程中会清除眼镜上的本地数据和设置\n• 恢复将通过眼镜盒安装最新系统版本\n• 恢复过程中请保持连接稳定，不要中途退出</string>
+    <string name="btn_go_system_recovery">去恢复</string>
+    <string name="toast_system_recovery_no_package">未获取到可用的恢复版本</string>
+    <string name="toast_system_recovery_failed">获取恢复版本失败，请重试</string>
+
+    <string name="title_touch_pad_event_single">单击</string>
+    <string name="title_touch_pad_event_double">双击</string>
+    <string name="title_touch_pad_event_long">长按</string>
+    <string name="title_touch_pad_event_slip_left">左滑</string>
+    <string name="title_touch_pad_event_slip_right">右滑</string>
+    <string name="title_touch_pad_event_slip_up">上滑</string>
+    <string name="title_touch_pad_event_slip_down">下滑</string>
+
+    <string name="title_translate_session_list">历史会话</string>
+    <string name="title_translate_session_detail">会话详情</string>
+    <string name="title_transcribe_session_list">转写历史</string>
+    <string name="title_transcribe_session_detail">转写详情</string>
+    <string name="translate_session_list_empty">暂无会话</string>
+    <string name="translate_session_audio_section_title">音频文件</string>
+    <string name="translate_session_audio_empty">暂无音频文件</string>
+    <string name="translate_session_info_compact_format">%1$s | %2$s | %3$s</string>
+    <string name="translate_session_list_subtitle_format">%1$s | %2$s</string>
+    <string name="translate_session_list_meta_compact_format">%1$s | %2$s</string>
+    <string name="translate_session_audio_source_phone">手机</string>
+    <string name="translate_session_audio_source_glasses">眼镜收声</string>
+    <string name="translate_session_audio_source_twin">眼镜收声</string>
+    <string name="translate_session_audio_path_format">路径：%1$s</string>
+    <string name="translate_session_audio_path_unavailable">不可用</string>
+    <string name="translate_session_audio_file_info_format">%1$s | %2$s 秒 | %3$s</string>
+    <string name="translate_session_audio_play">播放音频</string>
+    <string name="translate_session_audio_pause">暂停音频</string>
+    <string name="translate_session_title_format">会话 %1$d月%2$d日</string>
+    <string name="translate_session_system_name">系统</string>
+    <string name="translate_session_action_delete">删除</string>
+    <string name="translate_session_selection_title">已选择 %1$d 项</string>
+    <string name="translate_session_delete_message">删除已选择的 %1$d 条历史会话？</string>
+    <string name="translate_session_delete_success">已删除 %1$d 条历史会话</string>
+    <string name="translate_session_delete_failed">删除失败，请重试</string>
+    <string name="translate_session_delete_unavailable_while_running">当前翻译仍在运行，请先停止后再删除历史会话</string>
+
+    <string name="title_activity_device_settings">设置</string>
+    <string name="title_brightness">屏幕亮度</string>
+    <string name="title_brightness_auto">自动调节亮度</string>
+    <string name="summery_brightness_auto">根据周围环境自动调节亮度，有效减少电量消耗</string>
+
+    <string name="title_simplified_mode">简洁模式</string>
+    <string name="summery_simplified_mode">眼镜界面以较小的区域显示内容</string>
+    <string name="title_wear_detection">佩戴检测</string>
+    <string name="summery_wear_detection">摘下眼镜后，将自动进入省电模式</string>
+    <string name="title_head_gesture">头势识别</string>
+    <string name="title_head_gesture_up">抬头</string>
+    <string name="title_head_gesture_down">低头</string>
+    <string name="summery_head_gesture">抬头亮屏，低头熄屏</string>
+    <string name="title_keyword_spotting">语音唤醒</string>
+    <string name="summery_keyword_spotting">通过唤醒词启动语音交互</string>
+    <string name="title_device_notification">显示通知</string>
+    <string name="summery_device_notification">显示由手机流转至眼镜的通知和提醒</string>
+    <string name="title_touchpad">触控板</string>
+    <string name="summery_touchpad">通过镜腿触控区域操作眼镜</string>
+    <string name="title_idle_detection">静置休眠</string>
+    <string name="summery_idle_detection">当设备静置时自动进入休眠状态</string>
+    <string name="title_factory_reset">恢复出厂设置</string>
+    <string name="summary_factory_reset">清除数据和设置，完成后需重新配对绑定。</string>
+
+    <string name="title_font">字体设置</string>
+    <string name="title_font_small">小</string>
+    <string name="title_font_regular">常规</string>
+    <string name="title_font_large">大</string>
+
+    <string name="title_volume">音量</string>
+
+    <string name="title_notification">通知提醒</string>
+    <string name="summery_notification">将通知流转至AR眼镜</string>
+    <string name="state_enabled">已开启</string>
+    <string name="state_disabled">已关闭</string>
+    <string name="label_app_list">应用列表</string>
+    <string name="btn_select_default">恢复默认</string>
+    <string name="btn_select_all">全选</string>
+    <string name="btn_unselect_all">清除</string>
+
+    <string name="title_glasses_languages">眼镜语言设置</string>
+
+    <string name="title_home_menus">主菜单设置</string>
+    <string name="home_menus_selected">已选</string>
+    <string name="home_menus_unselected">待选</string>
+
+    <string name="title_device_demo">场景演示</string>
+    <string name="demo_current">当前显示</string>
+    <string name="demo_list">请选择：</string>
+    <string name="tips_demo_exit">退出演示模式?</string>
+
+    <string name="title_gallery">图库</string>
+    <string name="action_remove_device_file">从设备上移除</string>
+    <string name="action_check_local_file">检查</string>
+    <string name="action_upload_to_device">上传到设备</string>
+
+    <string name="tips_stt_exit">退出服务或在后台运行？</string>
+    <string name="btn_stt_exit">退出</string>
+    <string name="btn_stt_run_background">后台运行</string>
+    <string name="tips_stt_running">语音服务正在进行中，请停止后重试</string>
+    <string name="tips_stt_engine_err">语音服务异常停止（%1$d），请重试</string>
+
+    <string name="title_firmware_version">固件版本</string>
+    <string name="title_bth_version">BTH版本</string>
+
+    <string name="title_activity_device_info">设备信息</string>
+    <string name="title_vendor">厂商</string>
+    <string name="title_model">型号</string>
+    <string name="title_edition">发行版</string>
+    <string name="title_mac">MAC地址</string>
+    <string name="title_sn">序列号</string>
+
+    <string name="func_stt">转写</string>
+    <string name="func_trans">翻译</string>
+    <string name="func_mutual">互译</string>
+    <string name="minutes_title">会议记录</string>
+    <string name="minutes_detail_title">记录详情</string>
+    <string name="minutes_empty">暂无会议记录</string>
+    <string name="minutes_delete_unavailable_while_running">录音进行中，请先停止录音再删除。</string>
+    <string name="minutes_stop_before_exit">录音进行中，请先停止录音。</string>
+    <string name="minutes_stop_before_view_detail">录音进行中，请先停止录音再查看详情。</string>
+    <string name="minutes_only_h6">会议记录仅支持 H6 设备。</string>
+    <string name="minutes_record_failed">会议录音启动失败，请重试。</string>
+    <string name="minutes_audio_empty">暂无可播放录音</string>
+    <string name="minutes_audio_play">播放录音</string>
+    <string name="minutes_audio_pause">暂停录音</string>
+    <string name="minutes_audio_play_failed">录音播放失败，请重试。</string>
+    <string name="minutes_status_recording">录制中</string>
+    <string name="minutes_transcript_title">记录详情</string>
+    <string name="minutes_transcript_empty">当前还没有转写内容。</string>
+    <string name="minutes_rename_title">重命名标题</string>
+    <string name="minutes_rename_empty">标题不能为空</string>
+    <string name="minutes_only_active_record_detail">录制中只能进入当前录音条目详情</string>
+    <string name="transcribe_mode_single">单通道</string>
+    <string name="transcribe_mode_dual">双通道</string>
+    <string name="func_touch_panel">触摸板</string>
+    <string name="func_minutes">会议记录</string>
+    <string name="func_nav">导航</string>
+    <string name="func_prompter_legacy">提词器（旧版）</string>
+    <string name="func_prompter">提词器</string>
+    <string name="func_reader">阅读</string>
+    <string name="func_ai">语音助手</string>
+    <string name="func_book">阅读</string>
+    <string name="home_feature_running">进行中...</string>
+    <string name="translate_action_start">开始</string>
+    <string name="translate_action_stop">停止</string>
+    <string name="translate_action_pause">暂停</string>
+    <string name="translate_action_resume">恢复</string>
+    <string name="translate_action_starting">启动中...</string>
+    <string name="translate_action_stopping">停止中...</string>
+    <string name="translate_action_running">运行中</string>
+    <string name="translate_action_running_in_background">已退出本地界面，转写/翻译仍在继续</string>
+    <string name="stt_exit_scene_title">退出</string>
+    <string name="stt_exit_scene_message">%1$s正在进行中。是停止后退出，还是只退出当前界面并让它继续在后台运行？</string>
+    <string name="stt_exit_scene_stop_and_exit">停止并退出</string>
+    <string name="stt_exit_scene_leave_background">后台运行</string>
+    <string name="stt_scene_running_in_background">%1$s仍在后台运行。</string>
+    <string name="stt_switch_scene_title">切换功能</string>
+    <string name="stt_switch_scene_message">%1$s正在进行中。是否继续停止它并启动%2$s？</string>
+    <string name="stt_switch_scene_confirm">继续</string>
+    <string name="translate_action_view_list">看列表</string>
+    <string name="translate_font_size">字号</string>
+
+    <string name="prompter_slide_top_reached">已到顶部</string>
+    <string name="prompter_slide_bottom_reached">已到底部</string>
+    <string name="prompter_file_size_oom">文件大小超出限制（%1$dkB）</string>
+    <string name="prompter_file_loading">加载中...</string>
+    <string name="prompter_file_load_err_1">文档加载错误（1）</string>
+    <string name="prompter_file_load_err_2">文档加载错误（2）</string>
+    <string name="prompter_cache_load_err_1">历史文档加载错误（1），请重新选择题词文档</string>
+    <string name="prompter_choose_file_title">选择一个文件</string>
+    <string name="prompter_delete_doc_message">删除该文档？\n%1$s</string>
+    <string name="prompter_delete_doc_and_remote_message">删除该文档？\n%1$s\n并从设备端一并删除</string>
+    <string name="prompter_delete_remote_doc_message">确认删除设备端文件？\n%1$s</string>
+    <string name="prompter_delete_failed">删除失败</string>
+    <string name="prompter_another_prompting">有文件正在提词中</string>
+    <string name="prompter_remote_only_file">仅设备端文件</string>
+    <string name="prompter_removing_remote">正在从设备删除...</string>
+    <string name="prompter_removed_remote">已从设备移除：%1$s</string>
+    <string name="prompter_remove_remote_failed">移除设备端文件失败</string>
+    <string name="prompter_keep_editing_message">将此次编辑保留？</string>
+    <string name="prompter_loading">加载中...</string>
+    <string name="prompter_service_not_ready">服务未就绪</string>
+    <string name="prompter_btn_resume">继续</string>
+    <string name="prompter_btn_pause">暂停</string>
+    <string name="prompter_btn_starting">启动中...</string>
+    <string name="prompter_btn_end">结束</string>
+    <string name="prompter_local_docs_title">本地文档</string>
+    <string name="prompter_blank_placeholder">&#160;</string>
+    <string name="prompter_home_new">新建</string>
+    <string name="prompter_home_import">导入</string>
+    <string name="prompter_docs_empty">暂无文档，请新建或导入</string>
+    <string name="prompter_title_edit">提词编辑</string>
+    <string name="prompter_title_preview">提词预览</string>
+    <string name="prompter_btn_edit">编辑</string>
+    <string name="prompter_btn_start">开始提词</string>
+    <string name="prompter_doc_name_hint">文档名称</string>
+    <string name="prompter_word_count_format">%1$d字 / 每页%2$d行 / 共%3$d页</string>
+    <string name="prompter_content_hint">正文......</string>
+    <string name="prompter_font_sample_letter">A</string>
+    <string name="prompter_time_zero">00:00:00</string>
+    <string name="prompter_follow_status_idle">智能跟读：未启动</string>
+    <string name="prompter_follow_status_preparing">智能跟读：准备中</string>
+    <string name="prompter_follow_status_starting">智能跟读：启动中</string>
+    <string name="prompter_follow_status_listening">智能跟读：监听中</string>
+    <string name="prompter_follow_status_working">智能跟读：跟读中</string>
+    <string name="prompter_follow_status_paused">智能跟读：已暂停</string>
+    <string name="prompter_follow_status_error">智能跟读：异常停止</string>
+    <string name="prompter_follow_status_error_with_detail">智能跟读：异常停止（%1$s）</string>
+    <string name="prompter_mode_title">提词模式</string>
+    <string name="prompter_mode_follow">智能跟读</string>
+    <string name="prompter_mode_manual">手动提词</string>
+    <string name="prompter_starting_wait">正在启动，请稍候</string>
+    <string name="prompter_mode_auto">匀速提词</string>
+    <string name="prompter_mode_placeholder_tip">该区域根据模式不同，切换为各自模式的设置项</string>
+    <string name="prompter_mode_auto_speed_title">匀速提词速度</string>
+    <string name="prompter_doc_running_label">正在提词</string>
+
+    <string name="prompter_init_tip">提词器是一款实用的辅助工具，在您演讲、录制视频或直播过程中，为用户提供实时滚动显示的文稿内容，帮助用户更好地记忆和表达。\n通过导入手机中存储的TXT格式文档，提词器能够展示预先准备好的题词内容，用户只需跟随屏幕上的文字进行朗读，即可避免忘词或重复，确保演出的流畅性和准确性，轻松实现高效演讲。</string>
+
+    <string name="prompter_config_row">显示行数</string>
+    <string name="prompter_config_show_pre">显示上一句</string>
+    <string name="prompter_config_font_size">字号</string>
+    <string name="prompter_config_load_history">自动加载历史</string>
+    <string name="prompter_config_tip">修改配置将在重新进入后生效，配置变化会重置当前题词位置。</string>
+    <string name="prompter_config_close">关闭</string>
+
+    <string name="stt_config_item_default">中文（普通话）</string>
+    <string name="stt_config_item_cn">中文（only）</string>
+    <string name="stt_config_item_en">英语</string>
+    <string name="stt_config_item_ja">日语</string>
+
+    <string name="trans_config_item_default">中文 -> 英文</string>
+
+    <string name="language_config_item_zh">中文</string>
+    <string name="language_config_item_en">English</string>
+    <string name="language_config_item_ja">日本語</string>
+
+    <string name="title_app_login">登录</string>
+    <string name="title_app_account">账户中心</string>
+    <string name="title_app_devices">我的设备</string>
+    <string name="title_app_permission">权限管理</string>
+    <string name="title_app_background_permission">后台运行设置</string>
+    <string name="title_app_guide">帮助与指南</string>
+    <string name="title_app_feedback">用户反馈</string>
+    <string name="title_app_about">关于</string>
+    <string name="title_app_settings">应用设置</string>
+    <string name="title_app_ring">智能戒指</string>
+    <string name="title_app_terms">用户协议</string>
+    <string name="title_app_policy">隐私政策</string>
+    <string name="title_app_upgrade">版本更新</string>
+    <string name="title_app_sw_version">软件版本</string>
+    <string name="title_app_sw_new_version">有新版本</string>
+    <string name="title_app_withdraw_policy">撤回同意隐私政策</string>
+    <string name="title_app_improvement">加入用户体验改善计划</string>
+    <string name="summery_app_improvement">开启此功能表示您同意加入用户体验改善计划，我们将收集分析数据以提升产品性能</string>
+    <string name="title_app_debug_settings">调试设置</string>
+
+    <string name="label_feedback_title">标题</string>
+    <string name="label_feedback_content">内容</string>
+    <string name="btn_feedback_commit">提交</string>
+    <string name="label_feedback_problem_desc">请描述您的问题</string>
+    <string name="feedback_content_count_zero">0/500</string>
+    <string name="feedback_content_count_format">%1$d/%2$d</string>
+    <string name="feedback_content_empty">请输入反馈内容</string>
+    <string name="feedback_commit_success">提交成功</string>
+    <string name="feedback_commit_failed">提交失败</string>
+
+    <string name="agreement_dialog_title">欢迎使用SmartGlasses</string>
+    <string name="agreement_dialog_content">为正常使用我们的产品和服务，请您仔细阅读并同意《用户协议》和《隐私政策》，上述协议将帮助您了解我们在收集、使用、存储和共享您个人信息的情况以及您享有的相关权利。</string>
+    <string name="agreement_dialog_accept">同意并继续</string>
+    <string name="agreement_dialog_reject">不同意</string>
+
+    <string name="label_not_logged_in">未登录</string>
+    <string name="label_go_login">去登录</string>
+    <string name="phone_number_login_hint">请输入手机号</string>
+    <string name="phone_number_login_agreement_content">我已阅读并同意《用户协议》和《隐私政策》，未注册用户登陆后将自动注册。</string>
+    <string name="phone_number_login_btn_send_code">发送验证码</string>
+
+    <string name="login_agreement_dialog_title">提示</string>
+    <string name="login_agreement_dialog_content">请您阅读《用户协议》和《隐私政策》，同意并勾选后继续。</string>
+
+    <string name="phone_number_verify_title">输入验证码</string>
+    <string name="phone_number_verify_sent_to">验证码已发送至 （%1$s）%2$s</string>
+    <string name="phone_number_verify_code_sent_successfully">验证码发送成功</string>
+    <string name="phone_number_verify_code_invalid">验证码无效</string>
+    <string name="phone_number_verify_code_failed">验证码失败</string>
+    <string name="phone_number_verify_count_down">%1$d秒后重新获取</string>
+    <string name="phone_number_verify_send_retry">重新获取</string>
+    <string name="phone_number_verify_logging">正在登录</string>
+    <string name="phone_number_verify_logged_successfully">登录成功</string>
+    <string name="phone_number_verify_syncing">正在同步</string>
+    <string name="phone_number_verify_synced_successfully">同步成功</string>
+
+    <string name="background_permission_lock_title">锁定应用</string>
+    <string name="background_permission_lock_summery">进入后台任务管理页面，长按SmartGlasses后点击锁住图标</string>
+    <string name="background_permission_battery_optimization_title">电源管理</string>
+    <string name="background_permission_battery_optimization_summery">将SmartGlasses加入到电池优化白名单中</string>
+    <string name="background_permission_persistent_notification_title">常驻通知栏</string>
+    <string name="background_permission_persistent_notification_summery">将SmartGlasses常驻通知栏可以让设备连接更稳定</string>
+    <string name="home_bg_permission_tip">去开启后台运行权限</string>
+
+    <string name="normal_permission_discover_title">发现附近设备</string>
+    <string name="normal_permission_discover_summery">用于发现、绑定、连接智能眼镜设备</string>
+    <string name="normal_permission_microphone_title">访问麦克风</string>
+    <string name="normal_permission_microphone_summery">访问麦克风用于语音相关功能</string>
+    <string name="normal_permission_location_title">位置</string>
+    <string name="normal_permission_location_summery">用于定位、导航、天气、语音服务等功能</string>
+    <string name="normal_permission_file_title">访问文件</string>
+    <string name="normal_permission_file_summery">访问手机文档用于加载题词文档和功能配置</string>
+
+    <string name="btn_login">登录</string>
+    <string name="btn_logout">退出登录</string>
+    <string name="label_user_info_phone">手机</string>
+    <string name="label_user_info_email">邮箱</string>
+    <string name="label_user_info_delete_account">注销账号</string>
+    <string name="dialog_delete_account_title">注销账号</string>
+    <string name="dialog_delete_account_message">注销账号是不可恢复的操作，重要信息请提前备份，账号注销后数据无法找回。</string>
+    <string name="dialog_delete_account_positive">我知道，仍要注销</string>
+    <string name="toast_delete_account_succeed">注销成功</string>
+    <string name="toast_delete_account_failed">注销失败</string>
+
+    <string name="withdraw_dialog_title">撤回同意</string>
+    <string name="withdraw_dialog_content">如果你撤回同意《隐私政策》中有关个人信息处理的规则，我们将无法向你提供服务，并停止收集，处理您的个人信息。</string>
+    <string name="withdraw_dialog_cancel">取消</string>
+    <string name="withdraw_dialog_withdraw">撤回同意</string>
+
+    <string name="permission_dialog_discover_title">请开启‘附近设备’权限</string>
+    <string name="permission_dialog_discover_content">用于发现、添加和连接智能眼镜设备。</string>
+    <string name="permission_dialog_stt_title">允许访问麦克风</string>
+    <string name="permission_dialog_stt_content">请授权应用访问麦克风后重试，用于语音识别。</string>
+    <string name="permission_dialog_map_title">请开启‘位置’权限</string>
+    <string name="permission_dialog_map_content">用于定位、导航、天气、语音服务等功能。</string>
+    <string name="permission_dialog_prompter_title">请开启‘访问文件’权限</string>
+    <string name="permission_dialog_prompter_content">访问手机文档用于加载题词文档和功能配置。</string>
+    <string name="permission_dialog_reader_title">请开启‘访问文件’权限</string>
+    <string name="permission_dialog_reader_content">访问手机文档用于加载阅读文档和功能配置。</string>
+    <string name="permission_dialog_gallery_title">请开启‘访问文件’权限</string>
+    <string name="permission_dialog_gallery_content">访问手机图片用于选择图片。</string>
+    <string name="permission_dialog_notification_title">请开启 ‘通知使用权’ 权限</string>
+    <string name="permission_dialog_notification_content">用于将通知流转至AR眼镜。</string>
+    <string name="permission_dialog_phone_state_title">Enable ‘Phone’ Permission</string>
+    <string name="permission_dialog_phone_state_content">Used for reading phone state during OTA upgrade.</string>
+    <string name="permission_dialog_overlay_title">悬浮窗权限</string>
+    <string name="permission_dialog_overlay_content">请允许“显示在其他应用上层”，用于显示悬浮触摸板。</string>
+    <string name="web_content_load_failed_title">内容加载失败</string>
+    <string name="web_content_load_failed_message">网络异常或页面暂时不可用，请稍后重试。</string>
+    <string name="web_content_retry">点击重试</string>
+
+    <string name="title_app_settings_channel">会话通道</string>
+    <string name="title_app_settings_audio_input">声音输入</string>
+    <string name="title_app_settings_audio_input_phone">手机收声</string>
+    <string name="title_app_settings_audio_input_sco">眼镜收声</string>
+    <string name="title_app_settings_capture_source">收音源</string>
+    <string name="title_app_settings_capture_source_phone">手机</string>
+    <string name="title_app_settings_capture_source_sco">眼镜收声</string>
+    <string name="title_app_settings_capture_source_twin_audio">眼镜收声</string>
+    <string name="title_app_settings_twin_audio_mode">眼镜收声模式</string>
+    <string name="title_app_settings_mic_directional">拾音模式</string>
+    <string name="title_app_settings_mic_directional_omni">全向</string>
+    <string name="title_app_settings_mic_directional_front">定向</string>
+    <string name="title_app_settings_auto_sleep">自动休眠</string>
+    <string name="title_app_settings_auto_sleep_never">从不</string>
+    <string name="title_app_settings_auto_sleep_2min">2分钟</string>
+    <string name="title_app_settings_auto_sleep_3min">3分钟</string>
+    <string name="title_app_settings_auto_sleep_5min">5分钟</string>
+    <string name="summery_auto_sleep">无操作后自动息屏进入休眠状态</string>
+    <string name="title_app_settings_auto_poweroff">自动关机</string>
+    <string name="title_app_settings_auto_poweroff_never">从不</string>
+    <string name="title_app_settings_auto_poweroff_10min">10分钟</string>
+    <string name="title_app_settings_auto_poweroff_30min">30分钟</string>
+    <string name="title_app_settings_auto_poweroff_60min">60分钟</string>
+    <string name="summery_auto_poweroff">无操作后自动关机</string>
+    <string name="title_app_settings_touchpad_enabled">触摸板</string>
+    <string name="title_app_settings_protocol_ver">协议版本</string>
+    <string name="title_app_settings_stt">识别引擎</string>
+    <string name="title_app_settings_voice_recognition">声纹识别</string>
+    <string name="title_app_settings_text_mode">文本显示模式</string>
+    <string name="title_app_settings_text_mode_current_only">仅显示最新</string>
+    <string name="title_app_settings_text_mode_current_historical">显示历史</string>
+    <string name="title_translate_settings">翻译设置</string>
+    <string name="title_transcribe_settings">转写设置</string>
+    <string name="title_translate_settings_capture_source">收声</string>
+    <string name="summary_translate_settings_stt">选择当前场景使用的语音识别引擎</string>
+    <string name="summary_translate_settings_text_mode">控制是否保留历史文本显示</string>
+    <string name="summary_translate_settings_trans_show_mode">选择原文与译文的展示方式</string>
+    <string name="summary_translate_settings_capture_source">选择由手机或眼镜进行收声</string>
+    <string name="summary_translate_settings_twin_audio_mode">选择眼镜收声的拾音模式</string>
+    <string name="summary_translate_settings_mic_directional">仅在选择眼镜收声时显示该项</string>
+    <string name="title_translate_settings_show_wearer">显示佩戴者</string>
+    <string name="summary_translate_settings_show_wearer">关闭后，双通道模式下隐藏右侧佩戴者声音</string>
+    <string name="translate_debug_enabled">调试功能已开启</string>
+    <string name="translate_debug_disabled">调试功能已关闭</string>
+    <string name="title_app_settings_display_mode">显示模式</string>
+    <string name="title_app_settings_display_mode_fullscreen">全屏</string>
+    <string name="title_app_settings_display_mode_halfscreen">半屏</string>
+    <string name="title_app_settings_display_distance">显示距离</string>
+    <string name="title_app_settings_display_distance_level_medium">中</string>
+    <string name="title_app_settings_display_distance_level_far">远</string>
+    <string name="title_app_settings_display_distance_level_near">近</string>
+    <string name="title_app_settings_trans_show_mode">翻译显示模式</string>
+    <string name="title_app_settings_trans_show_mode_original_and_translation">原文 - 译文</string>
+    <string name="title_app_settings_trans_show_mode_translation_only">仅译文</string>
+    <string name="title_app_settings_trans_show_mode_original_only">仅原文</string>
+    <string name="title_app_settings_trans_tts">译文播报</string>
+    <string name="title_app_settings_trans_tts_enabled">已开启</string>
+    <string name="title_app_settings_trans_tts_disabled">已关闭</string>
+    <string name="title_app_settings_audio_record">AudioRecord</string>
+    <string name="title_app_settings_audio_record_enabled">已开启</string>
+    <string name="title_app_settings_audio_record_disabled">已关闭</string>
+    <string name="title_app_settings_heartbeat">心跳检测</string>
+    <string name="title_app_settings_heartbeat_enabled">已开启</string>
+    <string name="title_app_settings_heartbeat_disabled">已关闭</string>
+    <string name="title_app_settings_ttm_test">透传模式测试</string>
+    <string name="title_app_settings_file_explorer">文件管理</string>
+    <string name="title_app_settings_ota_local">OTA LOCAL</string>
+    <string name="title_app_settings_ota_id">OTA ID</string>
+    <string name="title_app_settings_ftp">Ftp</string>
+    <string name="title_app_settings_write_bt_name">BT Name</string>
+    <string name="title_app_settings_write_bt_mac">BT Mac</string>
+    <string name="title_app_settings_write_ble_name">BLE Name</string>
+    <string name="title_app_settings_write_ble_mac">BLE Mac</string>
+    <string name="title_app_settings_log">会话日志</string>
+    <string name="title_app_settings_azure">Azure Test</string>
+    <string name="title_app_settings_ota">OTA</string>
+
+    <string name="ota_check_updates">检查更新</string>
+    <string name="ota_start_upgrade">开始升级</string>
+    <string name="ota_upgrading">升级中…</string>
+    <string name="ota_start_download">开始下载</string>
+    <string name="ota_downloading">下载中…</string>
+    <string name="ota_found_new">发现新版本</string>
+    <string name="ota_btn_new">去升级</string>
+    <string name="ota_ignore">忽略</string>
+    <string name="ota_latest_already">当前已是最新版本</string>
+    <string name="ota_local_file_update">本地升级</string>
+    <string name="ota_battery_low">电量低于%1$d%%，升级启动失败</string>
+    <string name="ota_processing_title">警告</string>
+    <string name="ota_processing_message">设备正在升级过程中，请勿关机或者退出</string>
+    <string name="ota_processing_negative">取消</string>
+    <string name="ota_processing_positive">仍然退出</string>
+
+    <string name="ota_successfully">OTA 成功</string>
+    <string name="ota_upgrade_type">升级方式</string>
+    <string name="ota_is_bth">是否是BTH的bin</string>
+
+    <string name="ota_error_image_size">设备空间不足，无法下载升级包，请清理空间后再升级。</string>
+
+    <string name="ota_config">OTA配置</string>
+    <string name="ota_config_folder_tips">将升级文件放在路径下：\n %1$s</string>
+    <string name="ota_config_user">USER</string>
+    <string name="ota_config_file">FILE</string>
+
+    <string name="ttm_hint_hex">请输入Hex字符</string>
+    <string name="ttm_btn_send">发送</string>
+    <string name="ttm_label_received">接收:</string>
+    <string name="ttm_sent">已发送</string>
+    <string name="ttm_invalid_data">无效数据</string>
+
+    <string name="remote_audio_test_title">远程音频测试</string>
+    <string name="remote_audio_label_mode">模式</string>
+    <string name="remote_audio_advanced_title">高级录制设置</string>
+    <string name="remote_audio_advanced_hint">默认无需调整</string>
+    <string name="remote_audio_label_record_source_1">录制音源1</string>
+    <string name="remote_audio_label_record_source_2">录制音源2</string>
+    <string name="remote_audio_label_call_forward_source">送向通话音源</string>
+    <string name="remote_audio_btn_start">开始</string>
+    <string name="remote_audio_btn_stop">停止</string>
+    <string name="remote_audio_btn_clear_files">清空文件</string>
+    <string name="remote_audio_label_status">状态</string>
+    <string name="remote_audio_status_not_started">未开始</string>
+    <string name="remote_audio_label_save_directory">保存目录</string>
+    <string name="remote_audio_directory_example">/storage/emulated/0/Android/data/.../files/RemoteAudioTest</string>
+    <string name="remote_audio_label_file_list">文件列表</string>
+    <string name="remote_audio_empty_files">当前没有已录制文件</string>
+    <string name="remote_audio_dir_unavailable">不可用</string>
+
+    <string name="remote_audio_mode_noise_reduction">降噪</string>
+    <string name="remote_audio_mode_directional">定向</string>
+    <string name="remote_audio_mode_omnidirectional">全向</string>
+    <string name="remote_audio_mode_conference">会议</string>
+    <string name="remote_audio_mode_bypass">直通</string>
+
+    <string name="remote_audio_record_source_none">不录制</string>
+    <string name="remote_audio_record_source_raw_mic_1_kws">原始MIC 1（KWS）</string>
+    <string name="remote_audio_record_source_raw_mic_2_kws">原始MIC 2（KWS）</string>
+    <string name="remote_audio_record_source_raw_mic_3_vpu">原始MIC 3（VPU）</string>
+    <string name="remote_audio_record_source_raw_mic_4">原始MIC 4</string>
+    <string name="remote_audio_record_source_raw_mic_5">原始MIC 5</string>
+    <string name="remote_audio_record_source_wearer_voice">佩戴者声音</string>
+    <string name="remote_audio_record_source_ambient_voice">周围声音</string>
+    <string name="remote_audio_record_source_hfp">HFP</string>
+    <string name="remote_audio_record_source_a2dp">A2DP</string>
+
+    <string name="remote_audio_event_channel_connected">音频通道已连接</string>
+    <string name="remote_audio_event_channel_disconnected">音频通道已断开</string>
+    <string name="remote_audio_event_error">错误(%1$d): %2$s</string>
+    <string name="remote_audio_event_page_closed">页面关闭，已停止</string>
+    <string name="remote_audio_event_manual_stop">手动停止</string>
+    <string name="remote_audio_event_mode_selected">已选择模式 %1$s</string>
+    <string name="remote_audio_event_record_source_selected">已选择录制音源%1$d = %2$s</string>
+    <string name="remote_audio_event_call_forward_source_selected">已选择送向通话音源 = %1$s</string>
+    <string name="remote_audio_event_recording_started">已开始录制</string>
+    <string name="remote_audio_event_files_cleared">已清空文件，共删除 %1$d 个</string>
+    <string name="remote_audio_event_playback_stopped">已停止播放</string>
+    <string name="remote_audio_event_playback_started">开始播放 %1$s</string>
+    <string name="remote_audio_event_playback_completed">播放完成 %1$s</string>
+    <string name="remote_audio_event_write_failed">写文件失败: %1$s</string>
+
+    <string name="remote_audio_toast_recording_in_progress">正在录制中</string>
+    <string name="remote_audio_toast_save_dir_unavailable">保存目录不可用</string>
+    <string name="remote_audio_toast_bound_device_unavailable">未获取到绑定设备</string>
+    <string name="remote_audio_toast_create_pcm_failed">创建 PCM 文件失败: %1$s</string>
+    <string name="remote_audio_toast_stop_recording_first">请先停止录制</string>
+    <string name="remote_audio_toast_no_files_to_clear">当前没有可清理的文件</string>
+    <string name="remote_audio_toast_files_cleared">已清空文件</string>
+    <string name="remote_audio_toast_file_missing">文件不存在</string>
+    <string name="remote_audio_toast_player_init_failed">播放器初始化失败</string>
+    <string name="remote_audio_toast_playback_failed">播放失败</string>
+
+    <string name="remote_audio_error_mode_record_source_not_supported">当前模式不支持所选录制音源</string>
+    <string name="remote_audio_error_mode_call_forward_source_not_supported">当前模式不支持所选送向通话音源</string>
+    <string name="remote_audio_error_both_record_sources_none">录制音源1和录制音源2不能同时不录制</string>
+    <string name="remote_audio_error_duplicate_record_sources">录制音源1和录制音源2不能重复</string>
+    <string name="remote_audio_error_hfp_a2dp_conflict">HFP 和 A2DP 不能同时启用</string>
+    <string name="remote_audio_error_raw_mic_single_limit">直通模式下最多只能选择一路原始MIC录制</string>
+    <string name="remote_audio_error_raw_mic_call_forward_mismatch">直通模式下原始MIC录制音源必须与送向通话音源保持一致</string>
+    <string name="remote_audio_error_unknown_record_source">未知录制音源</string>
+    <string name="remote_audio_error_unknown_audio_mode">未知模式</string>
+
+    <string name="remote_audio_status_line_device_connection">设备连接: %1$s</string>
+    <string name="remote_audio_status_line_recording_state">录制状态: %1$s</string>
+    <string name="remote_audio_status_line_current_file">本次文件: %1$s</string>
+    <string name="remote_audio_status_line_record_source_1_bytes">录制音源1字节数: %1$d</string>
+    <string name="remote_audio_status_line_record_source_2_bytes">录制音源2字节数: %1$d</string>
+    <string name="remote_audio_status_line_playback_state">播放状态: %1$s</string>
+    <string name="remote_audio_state_recording">录制中</string>
+    <string name="remote_audio_state_idle">空闲</string>
+    <string name="remote_audio_state_not_playing">未播放</string>
+    <string name="remote_audio_file_name_pattern">%1$s_%2$s_%3$s_%4$s.pcm</string>
+    <string name="remote_audio_file_info_format">%1$s KB | %2$s s | %3$s</string>
+
+    <string name="assistant_stage_default">—</string>
+    <string name="assistant_stage_closed">已关闭</string>
+    <string name="assistant_stage_ready">按住说话，松开发送</string>
+    <string name="assistant_stage_preparing">准备中…</string>
+    <string name="assistant_stage_listening">正在听…</string>
+    <string name="assistant_stage_thinking">思考中…</string>
+    <string name="assistant_stage_finished">完成，按住说话开始下一轮</string>
+    <string name="assistant_stage_connect_failed">连接失败</string>
+    <string name="assistant_stage_error">出错</string>
+    <string name="assistant_stage_no_input_close">没听见，2s 后关闭</string>
+
+    <string name="assistant_greeting_prompt">在呢，请说</string>
+    <string name="assistant_no_input_retry_hint">没听见，按住说话再试一次</string>
+    <string name="assistant_no_input_dismiss_hint">有需要再叫我</string>
+    <string name="assistant_speech_short_hint">没听清，请再说一次</string>
+    <string name="assistant_no_command_text">未收到可执行指令。</string>
+
+    <string name="title_assistant_settings">AI助手设置</string>
+    <string name="title_assistant_settings_tts">回答播报</string>
+    <string name="summary_assistant_settings_tts">开启后将朗读AI助手的回答内容</string>
+
+    <string name="tips_speech_service_failed_format">%1$s 启动失败\n %2$s</string>
+    <string name="notification_title_prompt">提示</string>
+    <string name="speech_error_scene_translate">翻译</string>
+    <string name="speech_error_scene_transcribe">转写</string>
+    <string name="speech_error_scene_minutes">会议记录</string>
+
+    <string name="ota_toast_enable_bluetooth">请先开启蓝牙</string>
+    <string name="ota_toast_fw_config_empty">固件配置为空，无法下载</string>
+    <string name="ota_toast_missing_bt_permission">缺少蓝牙权限，无法连接眼镜盒</string>
+    <string name="ota_toast_download_pkg_first">请先下载升级包</string>
+    <string name="ota_toast_pkg_unavailable">升级包不可用，请重新下载</string>
+    <string name="ota_toast_bt_not_supported">当前设备不支持蓝牙</string>
+    <string name="ota_toast_bt_scanner_unavailable">蓝牙扫描器不可用</string>
+    <string name="ota_toast_select_case">请选择眼镜盒</string>
+    <string name="ota_toast_select_case_first">请先选择眼镜盒</string>
+    <string name="ota_toast_case_not_connected">眼镜盒未连接，请重新选择眼镜盒</string>
+    <string name="ota_toast_case_connection_lost">眼镜盒连接已失效，请重新选择眼镜盒</string>
+    <string name="ota_toast_battery_read_failed">读取电量失败，请重试</string>
+    <string name="ota_toast_bt_disabled">蓝牙不可用，请先开启蓝牙</string>
+    <string name="ota_toast_download_failed">下载失败</string>
+    <string name="ota_toast_case_battery_low_format">眼镜盒电量需至少 %1$d%%</string>
+    <string name="ota_toast_phone_battery_unreadable">无法读取手机电量，请留意电量</string>
+    <string name="ota_toast_phone_battery_low_format">手机电量 %1$d%%，需至少 %2$d%% 才能继续</string>
+
+    <string name="ota_dialog_start_upgrade_title">开始升级</string>
+    <string name="ota_dialog_prepare_message">请将眼镜放入眼镜盒，然后点击"下一步"开始搜索眼镜盒。</string>
+    <string name="ota_dialog_next">下一步</string>
+    <string name="ota_dialog_scan_case_title">搜索眼镜盒</string>
+    <string name="ota_dialog_rescan">重新搜索</string>
+    <string name="ota_dialog_connect">连接</string>
+    <string name="ota_dialog_reselect_case_title">重新选择眼镜盒</string>
+    <string name="ota_dialog_reselect_case_message">将断开当前眼镜盒连接，并重新搜索眼镜盒。重新选择后需要重新上传升级包。</string>
+    <string name="ota_dialog_reselect_case_positive">重新选盒</string>
+
+    <string name="ota_btn_start_upgrade">开始升级</string>
+    <string name="ota_btn_connecting">连接中...</string>
+    <string name="ota_btn_waiting_case_info">等待眼镜盒信息</string>
+    <string name="ota_btn_reading_battery">读取电量...</string>
+    <string name="ota_btn_uploading">上传中...</string>
+    <string name="ota_btn_waiting_verify">等待验证...</string>
+    <string name="ota_btn_checking_comm">校验通讯中...</string>
+    <string name="ota_btn_upgrading">升级中...</string>
+    <string name="ota_btn_retry_formal_upgrade">重试正式升级</string>
+    <string name="ota_btn_complete">完成</string>
+
+    <string name="ota_progress_scan_failed_format">搜索眼镜盒失败，错误码: %1$d</string>
+    <string name="ota_progress_upgrade_completed">升级完成，请点击"完成"返回首页</string>
+    <string name="ota_progress_pkg_ready">升级包已准备完成，请点击"开始升级"后按引导连接眼镜盒</string>
+    <string name="ota_progress_scanning_case">正在搜索眼镜盒，请选择要连接的设备</string>
+    <string name="ota_progress_connecting_case_format">正在连接眼镜盒: %1$s</string>
+    <string name="ota_progress_uploading_pkg">正在上传升级包到眼镜盒...</string>
+    <string name="ota_progress_starting_step1">正在开始正式升级：第一步...</string>
+    <string name="ota_progress_exiting_for_retry">正在退出当前 OTA 状态，准备重试...</string>
+    <string name="ota_progress_step2">第二步...</string>
+    <string name="ota_progress_completing">升级完成，正在结束...</string>
+    <string name="ota_progress_reading_case_state">眼镜盒已连接，正在读取电量和状态...</string>
+    <string name="ota_progress_reading_case_info">眼镜盒已连接，正在读取眼镜盒信息...</string>
+    <string name="ota_progress_case_battery_low_format">眼镜盒电量 %1$d%%，低于升级要求 %2$d%%，请充电后重新选择眼镜盒。</string>
+    <string name="ota_progress_case_connected_format">眼镜盒已连接\n电量: %1$d%%  充电中: %2$s\n请确认后点击"下一步"上传升级包。</string>
+    <string name="ota_progress_charging_yes">是</string>
+    <string name="ota_progress_charging_no">否</string>
+    <string name="ota_progress_formal_upgrade_failed_format">正式升级失败: %1$s</string>
+    <string name="ota_progress_zip_verify_failed_format">ZIP 验证失败: %1$s\n请重新上传升级包。</string>
+    <string name="ota_progress_pkg_verified_ready">升级包校验完成，请点击"下一步"开始正式升级</string>
+    <string name="ota_progress_formal_upgrading_format">正式升级中: %1$d%%</string>
+    <string name="ota_progress_uploading_format">上传升级包中: %1$d%%</string>
+    <string name="ota_progress_waiting_case_verify">等待眼镜盒验证升级包...</string>
+    <string name="ota_progress_pkg_uploaded_waiting_verify">升级包已上传完成，正在等待眼镜盒验证 ZIP，请稍候...</string>
+    <string name="ota_progress_case_rejected_pkg">眼镜盒拒绝升级包</string>
+    <string name="ota_progress_reading_latest_battery">正在读取最新电量...</string>
+    <string name="ota_progress_checking_comm">正在校验通讯状态...</string>
+    <string name="ota_progress_comm_check_failed">通讯校验失败，请确认眼镜已放入盒中并接触良好，然后点击"重试正式升级"</string>
+    <string name="ota_progress_upload_failed_format">上传失败: %1$s\n请点击"下一步"重新上传。</string>
+    <string name="ota_progress_case_connect_failed_format">眼镜盒连接失败: %1$s\n请重新开始升级并选择眼镜盒。</string>
+    <string name="ota_progress_case_info_read_failed_format">眼镜盒信息读取失败: %1$s\n请重新开始升级并选择眼镜盒。</string>
+    <string name="ota_progress_local_upgrade">本地升级</string>
+</resources>

@@ -1,0 +1,659 @@
+<resources>
+    <string name="app_name">SmartGlasses</string>
+    <string name="title_profile">Profile</string>
+
+    <string name="tips_more">もっと詳しく知ります</string>
+
+    <string name="connect_device">接続します</string>
+    <string name="disconnect_device">切断します</string>
+
+    <string name="listen_start">転写を開始します</string>
+    <string name="listen_stop">転写停止</string>
+
+    <string name="device_manager">設備管理</string>
+
+    <string name="device_add">装置を追加します</string>
+    <string name="device_connect">機器を接続します</string>
+    <string name="device_remove">装置を除去します</string>
+
+    <string name="bt_state_connected">接続しました</string>
+    <string name="bt_state_disconnected">未接続</string>
+    <string name="bt_state_search_connecting">Searching and connecting...</string>
+    <string name="bt_state_connecting">接続中…</string>
+    <string name="bt_state_connecting_init">初期化中…</string>
+    <string name="bt_state_connecting_sync">同期中…</string>
+
+    <string name="btn_search">検索します</string>
+    <string name="btn_searching">捜索中…</string>
+
+    <string name="tips_power_on">机器の電源を入れてお待ちしています…</string>
+    <string name="tips_no_device_found">机器が見つかりません、電源を入れてから再度試してください!</string>
+    <string name="tips_no_device_connected">機器は接続されていません</string>
+    <string name="tips_no_device_selected">未選択のデバイス</string>
+    <string name="tips_no_device_bound">No device has been bound</string>
+    <string name="tips_connect">%1$s に接続しますか?</string>
+    <string name="tips_connecting">接続中…</string>
+    <string name="tips_connected">%1$s に接続できました</string>
+    <string name="tips_connect_failed">接続に失敗しました,再試行してください</string>
+    <string name="tips_remove">装置を取り外しますか?</string>
+    <string name="tips_removed">装置を除去しました</string>
+    <string name="tips_coming">ご期待願います</string>
+    <string name="tips_switched">%1$s に切り替わりました</string>
+    <string name="tips_switched_and_restart">%1$s に切り替わり,再起動しました</string>
+
+    <string name="tips_stt_err_device_connection_lost">Device disconnected. Please reconnect and try again.</string>
+    <string name="tips_stt_err_permission_not_granted">Please grant the app microphone access and try again.</string>
+    <string name="tips_stt_err_recorder_illegal_arg">Abnormal audio parameters. Please try again.</string>
+    <string name="tips_stt_err_recorder_illegal_state">Abnormal audio state. Please try again.</string>
+    <string name="tips_stt_err_no_network_connection">No network connection. Please check and try again.</string>
+    <string name="tips_stt_err_hfp_lost">Failed to connect microphone. Please ensure your phone\'s Bluetooth media audio is connected to the device and try again.</string>
+    <string name="tips_stt_err_hfp_mismatch">Failed to connect microphone. Your phone\'s Bluetooth is connected to another device\'s media audio. Please check and try again.</string>
+    <string name="tips_stt_err_hfp_check_timeout">Failed to connect microphone. Bluetooth connection status check timed out. Please try again.</string>
+    <string name="tips_stt_err_service_req_timeout">Service connection timed out. Please try again.</string>
+    <string name="tips_stt_err_service_auth_failed">Login information expired. Please log in and try again.</string>
+    <string name="tips_stt_err_service_req_failed">Failed to connect to the service. Please try again.</string>
+    <string name="tips_stt_err_key_not_found">Failed to connect to service (4002). Please report this issue via \'User Feedback\'.</string>
+    <string name="tips_stt_err_key_empty">Failed to connect to service (4003). Please report this issue via \'User Feedback\'.</string>
+    <string name="tips_stt_err_key_parser">Failed to connect to service (4004). Please report this issue via \'User Feedback\'.</string>
+    <string name="tips_stt_err_unknown">Unknown error occurred. Please try again.</string>
+
+    <string name="tips_stt_err_loading">Service Loading...(%1$d/%2$d)</string>
+
+    <string name="notification_title_device_not_connected">SmartGlasses not connected</string>
+    <string name="notification_content_device_not_connected">More features on SmartGlasses</string>
+    <string name="notification_title_device_connected">SmartGlasses connected</string>
+    <string name="notification_content_device_connected">Welcome</string>
+
+    <string name="tips_venus_file_remove">Remove %1$s ?</string>
+    <string name="tips_venus_file_removed">Removed</string>
+    <string name="tips_venus_folder_create">Create a new folder under %1$s</string>
+
+    <string name="btn_sure">確定</string>
+    <string name="btn_cancel">取り消します</string>
+
+    <string name="str_listening">聞いています...</string>
+
+    <string name="title_touch_pad">タッチパネル</string>
+    <string name="summery_touch_pad_floating">フローティングタッチパッドオーバーレイ</string>
+    <string name="title_auto_connect">Auto connect</string>
+    <string name="summery_auto_connect">Reconnect automatically after disconnecting</string>
+    <string name="title_touch_pad_single">確認をクリックします</string>
+    <string name="title_touch_pad_double">ダブルクリックします:戻ります</string>
+    <string name="title_touch_pad_long">メイン画面を長押しします</string>
+    <string name="title_touch_pad_slip">スライド:切り替えます</string>
+
+    <string name="title_touch_pad_event_single">クリックします</string>
+    <string name="title_touch_pad_event_double">ダブルクリックします</string>
+    <string name="title_touch_pad_event_long">長押しします</string>
+    <string name="title_touch_pad_event_slip_left">左滑り</string>
+    <string name="title_touch_pad_event_slip_right">右に滑ります</string>
+    <string name="title_touch_pad_event_slip_up">滑ります</string>
+    <string name="title_touch_pad_event_slip_down">下がります</string>
+
+    <string name="title_translate_session_list">History</string>
+    <string name="title_translate_session_detail">Session Detail</string>
+    <string name="translate_session_list_empty">No history yet</string>
+    <string name="translate_session_audio_section_title">Audio Files</string>
+    <string name="translate_session_audio_empty">No audio files</string>
+    <string name="translate_session_list_subtitle_format">%1$s | %2$s</string>
+    <string name="translate_session_audio_source_phone">Phone</string>
+    <string name="translate_session_audio_source_glasses">Glasses</string>
+    <string name="translate_session_audio_source_twin">Twin Audio</string>
+    <string name="translate_session_audio_path_format">Path: %1$s</string>
+    <string name="translate_session_audio_path_unavailable">Unavailable</string>
+    <string name="translate_session_audio_file_info_format">%1$s | %2$s s | %3$s</string>
+
+    <string name="title_activity_device_settings">設置</string>
+    <string name="title_brightness">画面の明るさ</string>
+    <string name="title_brightness_auto">明るさを自動調整します</string>
+    <string name="summery_brightness_auto">周囲の環境に合わせて明るさを自動調整し、電力消費を抑えます</string>
+
+    <string name="title_simplified_mode">Simplified Mode</string>
+    <string name="summery_simplified_mode">Display content in a smaller view box</string>
+    <string name="title_wear_detection">Wear Detection</string>
+    <string name="summery_wear_detection">メガネを外すと、自動的に省電力モードになります</string>
+    <string name="title_head_gesture">ヘッドジェスチャー</string>
+    <string name="title_head_gesture_up">上向き</string>
+    <string name="title_head_gesture_down">下向き</string>
+    <string name="summery_head_gesture">上を向くと画面点灯、下を向くと消灯</string>
+    <string name="title_keyword_spotting">音声ウェイクアップ</string>
+    <string name="summery_keyword_spotting">ウェイクワードで音声操作を開始します</string>
+    <string name="title_device_notification">Show Notification</string>
+    <string name="summery_device_notification">Show Notification from phone</string>
+    <string name="title_touchpad">Touchpad</string>
+    <string name="summery_touchpad">Operate the glasses through the touch area on the temple</string>
+    <string name="title_idle_detection">Idle Sleep</string>
+    <string name="summery_idle_detection">Automatically enter sleep mode when device left idle</string>
+
+    <string name="title_font">フォント設定</string>
+    <string name="title_font_small">小さい</string>
+    <string name="title_font_regular">常规</string>
+    <string name="title_font_large">大きい</string>
+
+    <string name="title_volume">ボリューム</string>
+
+    <string name="title_notification">お知らせします</string>
+    <string name="summery_notification">通知をARメガネに流します</string>
+    <string name="state_enabled">開きました</string>
+    <string name="state_disabled">閉鎖されました</string>
+    <string name="label_app_list">アプリケーション一覧</string>
+    <string name="btn_select_default">デフォルトに戻します</string>
+    <string name="btn_select_all">全選</string>
+    <string name="btn_unselect_all">一掃します</string>
+
+    <string name="title_glasses_languages">眼镜言語設定</string>
+
+    <string name="title_home_menus">メインメニューの設定</string>
+    <string name="home_menus_selected">選びました</string>
+    <string name="home_menus_unselected">選びます</string>
+
+    <string name="title_device_demo">場面プレゼン</string>
+    <string name="demo_current">現在の表示</string>
+    <string name="demo_list">選択します</string>
+    <string name="tips_demo_exit">デモモードから降りるのでしょうか?</string>
+
+    <string name="title_gallery">Gallery</string>
+    <string name="action_remove_device_file">デバイスから削除</string>
+    <string name="action_check_local_file">確認</string>
+    <string name="action_upload_to_device">upload</string>
+
+    <string name="tips_stt_exit">サービスを終了するかバックグラウンドで実行しますか?</string>
+    <string name="btn_stt_exit">脱退します</string>
+    <string name="btn_stt_run_background">バックグラウンドで実行します</string>
+    <string name="tips_stt_running">transcribe is running, please stop and retry</string>
+    <string name="tips_stt_engine_err">service stopped（%1$d）, retry please</string>
+
+    <string name="title_firmware_version">ファームウェアバージョン</string>
+    <string name="title_bth_version">BTH version</string>
+
+    <string name="title_activity_device_info">Device Info</string>
+    <string name="title_vendor">Vendor</string>
+    <string name="title_model">Model</string>
+    <string name="title_edition">Edition</string>
+    <string name="title_mac">Mac</string>
+    <string name="title_sn">SN</string>
+
+    <string name="func_stt">転写します</string>
+    <string name="func_trans">翻訳</string>
+    <string name="func_touch_panel">タッチパネル</string>
+    <string name="func_nav">ナビゲーションします</string>
+    <string name="func_prompter_legacy">プレゼンテーター(Legacy)</string>
+    <string name="func_prompter">プレゼンテーター</string>
+    <string name="func_reader">Reader</string>
+    <string name="func_ai">音声アシスタント</string>
+    <string name="func_book">読みます</string>
+    <string name="home_feature_running">進行中...</string>
+    <string name="translate_action_start">Start</string>
+    <string name="translate_action_stop">Stop</string>
+    <string name="translate_action_pause">Pause</string>
+    <string name="translate_action_resume">Resume</string>
+    <string name="translate_action_starting">Starting...</string>
+    <string name="translate_action_stopping">Stopping...</string>
+    <string name="translate_action_running">Running</string>
+    <string name="translate_action_running_in_background">Exited local page. Transcribe/translate is still running.</string>
+    <string name="translate_action_view_list">View List</string>
+    <string name="translate_font_size">Font</string>
+
+    <string name="prompter_slide_top_reached">頂上まで来ました</string>
+    <string name="prompter_slide_bottom_reached">底まで来ています</string>
+    <string name="prompter_file_size_oom">The file exceeds the size limit (%1$dkB)</string>
+    <string name="prompter_file_loading">loading...</string>
+    <string name="prompter_file_load_err_1">load file error (1)</string>
+    <string name="prompter_file_load_err_2">load file error (2)</string>
+    <string name="prompter_cache_load_err_1">历史文档加载错误（1），请重新选择题词文档</string>
+    <string name="prompter_choose_file_title">Choose a file</string>
+    <string name="prompter_delete_doc_message">Delete this document?\n%1$s</string>
+    <string name="prompter_delete_doc_and_remote_message">Delete this document?\n%1$s\nAnd remove it from the device too</string>
+    <string name="prompter_delete_remote_doc_message">Remove this device file?\n%1$s</string>
+    <string name="prompter_delete_failed">Delete failed</string>
+    <string name="prompter_another_prompting">Another document is prompting</string>
+    <string name="prompter_remote_only_file">Device-only file</string>
+    <string name="prompter_removing_remote">Removing from device...</string>
+    <string name="prompter_removed_remote">Removed from device: %1$s</string>
+    <string name="prompter_remove_remote_failed">Failed to remove device file</string>
+    <string name="prompter_keep_editing_message">Save changes?</string>
+    <string name="prompter_loading">Loading...</string>
+    <string name="prompter_service_not_ready">Service not ready</string>
+    <string name="prompter_btn_resume">Resume</string>
+    <string name="prompter_btn_pause">Pause</string>
+    <string name="prompter_btn_starting">Starting...</string>
+    <string name="prompter_btn_end">End</string>
+    <string name="prompter_local_docs_title">Local documents</string>
+    <string name="prompter_blank_placeholder">&#160;</string>
+    <string name="prompter_home_new">New</string>
+    <string name="prompter_home_import">Import</string>
+    <string name="prompter_docs_empty">No documents. Create or import.</string>
+    <string name="prompter_title_edit">Edit</string>
+    <string name="prompter_title_preview">Preview</string>
+    <string name="prompter_btn_edit">Edit</string>
+    <string name="prompter_btn_start">Start</string>
+    <string name="prompter_doc_name_hint">Document name</string>
+    <string name="prompter_word_count_format">%1$d文字 / 1ページ%2$d行 / 全%3$dページ</string>
+    <string name="prompter_content_hint">Content...</string>
+    <string name="prompter_font_sample_letter">A</string>
+    <string name="prompter_time_zero">00:00:00</string>
+    <string name="prompter_follow_status_idle">Follow: idle</string>
+    <string name="prompter_follow_status_preparing">Follow: preparing</string>
+    <string name="prompter_follow_status_starting">Follow: starting</string>
+    <string name="prompter_follow_status_listening">Follow: listening</string>
+    <string name="prompter_follow_status_working">Follow: working</string>
+    <string name="prompter_follow_status_paused">Follow: paused</string>
+    <string name="prompter_follow_status_error">Follow: stopped by error</string>
+    <string name="prompter_follow_status_error_with_detail">Follow: stopped by error (%1$s)</string>
+    <string name="prompter_mode_title">Mode</string>
+    <string name="prompter_mode_follow">Follow</string>
+    <string name="prompter_mode_manual">Manual</string>
+    <string name="prompter_starting_wait">Starting, please wait</string>
+    <string name="prompter_mode_auto">Auto</string>
+    <string name="prompter_mode_placeholder_tip">This area will show settings for the selected mode.</string>
+    <string name="prompter_mode_auto_speed_title">Auto speed</string>
+    <string name="prompter_doc_running_label">Prompting</string>
+
+    <string name="prompter_init_tip">提词器是一款实用的辅助工具，在您演讲、录制视频或直播过程中，为用户提供实时滚动显示的文稿内容，帮助用户更好地记忆和表达。\n通过导入手机中存储的TXT格式文档，提词器能够展示预先准备好的题词内容，用户只需跟随屏幕上的文字进行朗读，即可避免忘词或重复，确保演出的流畅性和准确性，轻松实现高效演讲。</string>
+
+    <string name="prompter_config_row">Rows</string>
+    <string name="prompter_config_show_pre">Show Pre</string>
+    <string name="prompter_config_font_size">FontSize</string>
+    <string name="prompter_config_load_history">Load History Auto</string>
+    <string name="prompter_config_tip">Effect after restart, cache will be removed</string>
+    <string name="prompter_config_close">Close</string>
+
+    <string name="stt_config_item_default">cn</string>
+    <string name="stt_config_item_cn">cn(only)</string>
+    <string name="stt_config_item_en">en</string>
+    <string name="stt_config_item_ja">ja</string>
+
+    <string name="trans_config_item_default">cn -> en</string>
+
+    <string name="language_config_item_zh">中文</string>
+    <string name="language_config_item_en">English</string>
+    <string name="language_config_item_ja">日本語</string>
+
+    <string name="title_app_login">Login</string>
+    <string name="title_app_account">Account</string>
+    <string name="title_app_devices">Devices</string>
+    <string name="title_app_permission">Permissions</string>
+    <string name="title_app_background_permission">Background Permission</string>
+    <string name="title_app_guide">Guide</string>
+    <string name="title_app_feedback">Feedback</string>
+    <string name="title_app_about">私たちについて</string>
+    <string name="title_app_settings">アプリケーション設定</string>
+    <string name="title_app_ring">スマートリング</string>
+    <string name="title_app_terms">ユーザープロトコル</string>
+    <string name="title_app_policy">プライバシーポリシー</string>
+    <string name="title_app_upgrade">Upgrade</string>
+    <string name="title_app_sw_version">ソフトウェア版</string>
+    <string name="title_app_sw_new_version">New version found</string>
+    <string name="title_app_withdraw_policy">Withdraw consent to policy</string>
+    <string name="title_app_improvement">Join the User Experience Improvement Program Switch</string>
+    <string name="summery_app_improvement">Enabling this feature means that you agree to join our user experience improvement program.</string>
+    <string name="title_app_debug_settings">デバッグ設定</string>
+
+    <string name="label_feedback_title">Title</string>
+    <string name="label_feedback_content">Content</string>
+    <string name="btn_feedback_commit">Commit</string>
+
+    <string name="agreement_dialog_title">Welcome to using SmartGlasses</string>
+    <string name="agreement_dialog_content">Please carefully read and agree to the 《User Agreement》 and 《Privacy Policy》. These agreements will help you understand how we collect, use, store, and share your personal information, as well as the rights you are entitled to.</string>
+    <string name="agreement_dialog_accept">Agree</string>
+    <string name="agreement_dialog_reject">Disagree</string>
+
+    <string name="label_not_logged_in">Not logged in</string>
+    <string name="label_go_login">Login</string>
+    <string name="phone_number_login_hint">Phone</string>
+    <string name="phone_number_login_agreement_content">I have read and agree 《User Agreement》 And 《Privacy Policy》, unregistered user will be registered automatically after logging in.</string>
+    <string name="phone_number_login_btn_send_code">SEND CODE</string>
+
+    <string name="login_agreement_dialog_title">Prompt</string>
+    <string name="login_agreement_dialog_content">Please read the 《User Agreement》 and 《Privacy Policy》, agree and check the boxes before proceeding.</string>
+
+    <string name="phone_number_verify_title">Input Code</string>
+    <string name="phone_number_verify_sent_to">Code sent to （%1$s）%2$s</string>
+    <string name="phone_number_verify_code_sent_successfully">Code sent successfully</string>
+    <string name="phone_number_verify_code_invalid">Code invalid</string>
+    <string name="phone_number_verify_code_failed">Code failed</string>
+    <string name="phone_number_verify_count_down">%1$d Retry</string>
+    <string name="phone_number_verify_send_retry">Retry</string>
+    <string name="phone_number_verify_logging">Logging</string>
+    <string name="phone_number_verify_logged_successfully">Logged successfully</string>
+    <string name="phone_number_verify_syncing">Syncing</string>
+    <string name="phone_number_verify_synced_successfully">Synced successfully</string>
+
+    <string name="background_permission_lock_title">Lock App</string>
+    <string name="background_permission_lock_summery">Lock SmartGlasses in recently opened</string>
+    <string name="background_permission_battery_optimization_title">Exclude from Battery Optimization</string>
+    <string name="background_permission_battery_optimization_summery">Add SmartGlasses App to the battery optimization whitelist to prevent system power-saving settings</string>
+    <string name="background_permission_persistent_notification_title">Persistent notification bar</string>
+    <string name="background_permission_persistent_notification_summery">Keep device connections stable</string>
+    <string name="home_bg_permission_tip">Enable persistent running permission</string>
+
+    <string name="normal_permission_discover_title">Nearby devices</string>
+    <string name="normal_permission_discover_summery">Discover and connect to the devices nearby</string>
+    <string name="normal_permission_microphone_title">Microphone</string>
+    <string name="normal_permission_microphone_summery">Allow app to use Microphone for recording audio</string>
+    <string name="normal_permission_location_title">Location</string>
+    <string name="normal_permission_location_summery">It is used to judge or record the position of navigation, stt, or weather</string>
+    <string name="normal_permission_file_title">Files Access</string>
+    <string name="normal_permission_file_summery">Read the mobile phone documents for prompter and configs</string>
+
+    <string name="btn_login">Login</string>
+    <string name="btn_logout">Logout</string>
+    <string name="label_user_info_phone">Phone</string>
+    <string name="label_user_info_email">Email</string>
+    <string name="label_user_info_delete_account">Delete Account</string>
+    <string name="dialog_delete_account_title">Delete Account</string>
+    <string name="dialog_delete_account_message">Deleting an account is an irreversible operation. Please backup important information in advance. Relevant data cannot be retrieved after the account is deleted.</string>
+    <string name="dialog_delete_account_positive">I confirm deleting this Account</string>
+    <string name="toast_delete_account_succeed">Delete succeed</string>
+    <string name="toast_delete_account_failed">Delete failed</string>
+
+    <string name="withdraw_dialog_title">Withdraw consent</string>
+    <string name="withdraw_dialog_content">If you withdraw your consent to the personal information processing rules, we will not be able to provide you with services and will stop collecting and processing your personal information.</string>
+    <string name="withdraw_dialog_cancel">Cancel</string>
+    <string name="withdraw_dialog_withdraw">Withdraw</string>
+
+    <string name="permission_dialog_discover_title">Enable ‘Nearby devices’ Permissions</string>
+    <string name="permission_dialog_discover_content">It is used to discover, bind and connect to smart glasses.</string>
+    <string name="permission_dialog_stt_title">Enable ‘Microphone‘ Permission</string>
+    <string name="permission_dialog_stt_content">Allow app to use Microphone for recording audio, and retry.</string>
+    <string name="permission_dialog_map_title">Enable ‘Location’ Permissions</string>
+    <string name="permission_dialog_map_content">Used for positioning and navigation.</string>
+    <string name="permission_dialog_prompter_title">Enable ‘Access Files’ Permissions</string>
+    <string name="permission_dialog_prompter_content">Used for accessing and importing prompter files.</string>
+    <string name="permission_dialog_reader_title">Enable ‘Access Files’ Permissions</string>
+    <string name="permission_dialog_reader_content">Used for accessing and importing reader files.</string>
+    <string name="permission_dialog_gallery_title">Enable ‘Access Files’ Permissions</string>
+    <string name="permission_dialog_gallery_content">Used for accessing and picking images.</string>
+    <string name="permission_dialog_notification_title">Enable ‘Allow notification access’ Permissions</string>
+    <string name="permission_dialog_notification_content">Used for bring messages to your eyes.</string>
+    <string name="permission_dialog_phone_state_title">Enable ‘Phone’ Permission</string>
+    <string name="permission_dialog_phone_state_content">Used for reading phone state during OTA upgrade.</string>
+    <string name="permission_dialog_overlay_title">オーバーレイ権限</string>
+    <string name="permission_dialog_overlay_content">フローティングタッチパッドを表示するには「他のアプリの上に表示」を許可してください。</string>
+
+    <string name="title_app_settings_channel">会話の通路</string>
+    <string name="title_app_settings_audio_input">音声入力</string>
+    <string name="title_app_settings_audio_input_phone">Phone</string>
+    <string name="title_app_settings_audio_input_sco">Glasses</string>
+    <string name="title_app_settings_capture_source">Capture Source</string>
+    <string name="title_app_settings_capture_source_phone">Phone</string>
+    <string name="title_app_settings_capture_source_sco">SCO</string>
+    <string name="title_app_settings_capture_source_twin_audio">TwinAudio</string>
+    <string name="title_app_settings_twin_audio_mode">TwinAudio Mode</string>
+    <string name="title_app_settings_mic_directional">Pickup Mode</string>
+    <string name="title_app_settings_mic_directional_omni">360° Pickup</string>
+    <string name="title_app_settings_mic_directional_front">Front-Focused Pickup</string>
+    <string name="title_app_settings_auto_sleep">Auto Sleep</string>
+    <string name="title_app_settings_auto_sleep_never">Never</string>
+    <string name="title_app_settings_auto_sleep_2min">2 minutes</string>
+    <string name="title_app_settings_auto_sleep_3min">3 minutes</string>
+    <string name="title_app_settings_auto_sleep_5min">5 minutes</string>
+    <string name="summery_auto_sleep">Auto sleep after no operation</string>
+    <string name="title_app_settings_auto_poweroff">Auto Poweroff</string>
+    <string name="title_app_settings_auto_poweroff_never">Never</string>
+    <string name="title_app_settings_auto_poweroff_10min">10 minutes</string>
+    <string name="title_app_settings_auto_poweroff_30min">30 minutes</string>
+    <string name="title_app_settings_auto_poweroff_60min">60 minutes</string>
+    <string name="summery_auto_poweroff">Auto Poweroff after no operation</string>
+    <string name="title_app_settings_touchpad_enabled">Touchpad</string>
+    <string name="title_app_settings_protocol_ver">プロトコル版</string>
+    <string name="title_app_settings_stt">STTエンジン</string>
+    <string name="title_app_settings_voice_recognition">声紋認識</string>
+    <string name="title_app_settings_text_mode">Text mode</string>
+    <string name="title_app_settings_text_mode_current_only">Show current only</string>
+    <string name="title_app_settings_text_mode_current_historical">Show previous</string>
+    <string name="title_translate_settings">Translation Settings</string>
+    <string name="title_translate_settings_capture_source">Audio Pickup</string>
+    <string name="summary_translate_settings_stt">Choose the speech-to-text engine used by this scene</string>
+    <string name="summary_translate_settings_text_mode">Control whether historical text remains visible</string>
+    <string name="summary_translate_settings_trans_show_mode">Choose how source and translated text are shown</string>
+    <string name="summary_translate_settings_capture_source">Choose whether audio is captured from the phone or the glasses</string>
+    <string name="summary_translate_settings_twin_audio_mode">Choose the TwinAudio pickup mode when enabled</string>
+    <string name="summary_translate_settings_mic_directional">This option appears only while glasses pickup is selected</string>
+    <string name="title_translate_settings_show_wearer">Show Wearer</string>
+    <string name="summary_translate_settings_show_wearer">Hide the right-side wearer channel in dual-channel mode when turned off</string>
+    <string name="title_app_settings_display_mode">Display mode</string>
+    <string name="title_app_settings_display_mode_fullscreen">Fullscreen</string>
+    <string name="title_app_settings_display_mode_halfscreen">Halfscreen</string>
+    <string name="title_app_settings_display_distance">Display Distance</string>
+    <string name="title_app_settings_display_distance_level_medium">Medium</string>
+    <string name="title_app_settings_display_distance_level_far">Far</string>
+    <string name="title_app_settings_display_distance_level_near">Near</string>
+    <string name="title_app_settings_trans_show_mode">翻訳表示モード</string>
+    <string name="title_app_settings_trans_show_mode_original_and_translation">原文-訳文</string>
+    <string name="title_app_settings_trans_show_mode_translation_only">訳文のみ</string>
+    <string name="title_app_settings_trans_show_mode_original_only">Original only</string>
+    <string name="title_app_settings_trans_tts">Translate TTS</string>
+    <string name="title_app_settings_trans_tts_enabled">開きました</string>
+    <string name="title_app_settings_trans_tts_disabled">閉鎖されました</string>
+    <string name="title_app_settings_audio_record">AudioRecord</string>
+    <string name="title_app_settings_audio_record_enabled">開きました</string>
+    <string name="title_app_settings_audio_record_disabled">閉鎖されました</string>
+    <string name="title_app_settings_heartbeat">Heartbeat</string>
+    <string name="title_app_settings_heartbeat_enabled">開きました</string>
+    <string name="title_app_settings_heartbeat_disabled">閉鎖されました</string>
+    <string name="title_app_settings_ttm_test">パスパターンテスト</string>
+    <string name="title_app_settings_file_explorer">File Explorer</string>
+    <string name="title_app_settings_ota_local">OTA LOCAL</string>
+    <string name="title_app_settings_ota_id">OTA ID</string>
+    <string name="title_app_settings_ftp">Ftp</string>
+    <string name="title_app_settings_write_bt_name">BTネーム</string>
+    <string name="title_app_settings_write_bt_mac">BTマック</string>
+    <string name="title_app_settings_write_ble_name">ブルネーム</string>
+    <string name="title_app_settings_write_ble_mac">ブルマック</string>
+    <string name="title_app_settings_log">会話ログ</string>
+    <string name="title_app_settings_azure">Azure Test</string>
+    <string name="title_app_settings_ota">OTA</string>
+
+    <string name="ota_check_updates">更新をチェックします</string>
+    <string name="ota_start_upgrade">アップグレードを始めます</string>
+    <string name="ota_upgrading">アップグレード中…</string>
+    <string name="ota_start_download">Start Download</string>
+    <string name="ota_downloading">Downloading…</string>
+    <string name="ota_found_new">New version found</string>
+    <string name="ota_btn_new">Go</string>
+    <string name="ota_ignore">無視</string>
+    <string name="ota_latest_already">現在は最新版</string>
+    <string name="ota_local_file_update">ローカルグレードアップ</string>
+    <string name="ota_battery_low">Battery below %1$d%%, upgrade failed to start</string>
+    <string name="ota_processing_title">Warning</string>
+    <string name="ota_processing_message">Device is currently being upgraded. Please do not turn off the power or exit</string>
+    <string name="ota_processing_negative">Cancel</string>
+    <string name="ota_processing_positive">Exit Anyway</string>
+
+    <string name="ota_successfully">OTA成功</string>
+    <string name="ota_upgrade_type">アップグレード方式</string>
+    <string name="ota_is_bth">BTHのビン</string>
+
+    <string name="ota_error_image_size">デバイスの空き容量が不足しているため、アップグレードパッケージをダウンロードできません。空き容量を確保してから再度お試しください。</string>
+
+    <string name="ota_config">OTA仕様</string>
+    <string name="ota_config_folder_tips">アップグレードファイルをパスの下に置きます: \n %1$s</string>
+    <string name="ota_config_user">USER</string>
+    <string name="ota_config_file">FILE</string>
+
+    <string name="ttm_hint_hex">Hex文字を入力します</string>
+    <string name="ttm_btn_send">発送します</string>
+    <string name="ttm_label_received">受け取ります:</string>
+    <string name="ttm_sent">発送しました</string>
+    <string name="ttm_invalid_data">無効データ</string>
+
+    <string name="remote_audio_test_title">リモートオーディオテスト</string>
+    <string name="remote_audio_label_mode">モード</string>
+    <string name="remote_audio_advanced_title">高度な録音設定</string>
+    <string name="remote_audio_advanced_hint">通常はデフォルトのままで問題ありません</string>
+    <string name="remote_audio_label_record_source_1">録音ソース1</string>
+    <string name="remote_audio_label_record_source_2">録音ソース2</string>
+    <string name="remote_audio_label_call_forward_source">通話転送ソース</string>
+    <string name="remote_audio_btn_start">開始</string>
+    <string name="remote_audio_btn_stop">停止</string>
+    <string name="remote_audio_btn_clear_files">ファイルを消去</string>
+    <string name="remote_audio_label_status">状態</string>
+    <string name="remote_audio_status_not_started">未開始</string>
+    <string name="remote_audio_label_save_directory">保存先</string>
+    <string name="remote_audio_directory_example">/storage/emulated/0/Android/data/.../files/RemoteAudioTest</string>
+    <string name="remote_audio_label_file_list">ファイル一覧</string>
+    <string name="remote_audio_empty_files">録音済みファイルはありません</string>
+    <string name="remote_audio_dir_unavailable">利用不可</string>
+
+    <string name="remote_audio_mode_noise_reduction">ノイズ低減</string>
+    <string name="remote_audio_mode_directional">指向性</string>
+    <string name="remote_audio_mode_omnidirectional">全指向性</string>
+
+    <string name="remote_audio_record_source_none">録音しない</string>
+    <string name="remote_audio_record_source_raw_mic_1_kws">Raw MIC 1 (KWS)</string>
+    <string name="remote_audio_record_source_raw_mic_2_kws">Raw MIC 2 (KWS)</string>
+    <string name="remote_audio_record_source_raw_mic_3_vpu">Raw MIC 3 (VPU)</string>
+    <string name="remote_audio_record_source_raw_mic_4">Raw MIC 4</string>
+    <string name="remote_audio_record_source_raw_mic_5">Raw MIC 5</string>
+    <string name="remote_audio_record_source_wearer_voice">装着者の音声</string>
+    <string name="remote_audio_record_source_ambient_voice">周囲の音声</string>
+    <string name="remote_audio_record_source_hfp">HFP</string>
+    <string name="remote_audio_record_source_a2dp">A2DP</string>
+
+    <string name="remote_audio_event_channel_connected">音声チャンネルが接続されました</string>
+    <string name="remote_audio_event_channel_disconnected">音声チャンネルが切断されました</string>
+    <string name="remote_audio_event_error">エラー(%1$d): %2$s</string>
+    <string name="remote_audio_event_page_closed">画面を閉じたため停止しました</string>
+    <string name="remote_audio_event_manual_stop">手動で停止しました</string>
+    <string name="remote_audio_event_mode_selected">選択中のモード: %1$s</string>
+    <string name="remote_audio_event_record_source_selected">録音ソース%1$d = %2$s を選択しました</string>
+    <string name="remote_audio_event_call_forward_source_selected">通話転送ソース = %1$s を選択しました</string>
+    <string name="remote_audio_event_recording_started">録音を開始しました</string>
+    <string name="remote_audio_event_files_cleared">%1$d 件のファイルを削除しました</string>
+    <string name="remote_audio_event_playback_stopped">再生を停止しました</string>
+    <string name="remote_audio_event_playback_started">%1$s の再生を開始しました</string>
+    <string name="remote_audio_event_playback_completed">%1$s の再生が完了しました</string>
+    <string name="remote_audio_event_write_failed">ファイル書き込みに失敗しました: %1$s</string>
+
+    <string name="remote_audio_toast_recording_in_progress">録音中です</string>
+    <string name="remote_audio_toast_save_dir_unavailable">保存先が利用できません</string>
+    <string name="remote_audio_toast_bound_device_unavailable">バインド済みデバイスを取得できませんでした</string>
+    <string name="remote_audio_toast_create_pcm_failed">PCMファイルの作成に失敗しました: %1$s</string>
+    <string name="remote_audio_toast_stop_recording_first">先に録音を停止してください</string>
+    <string name="remote_audio_toast_no_files_to_clear">削除できるファイルがありません</string>
+    <string name="remote_audio_toast_files_cleared">ファイルを消去しました</string>
+    <string name="remote_audio_toast_file_missing">ファイルが存在しません</string>
+    <string name="remote_audio_toast_player_init_failed">プレーヤーの初期化に失敗しました</string>
+    <string name="remote_audio_toast_playback_failed">再生に失敗しました</string>
+
+    <string name="remote_audio_error_mode_record_source_not_supported">現在のモードでは選択した録音ソースは使用できません</string>
+    <string name="remote_audio_error_mode_call_forward_source_not_supported">現在のモードでは選択した通話転送ソースは使用できません</string>
+    <string name="remote_audio_error_both_record_sources_none">録音ソース1と録音ソース2を同時に「録音しない」にすることはできません</string>
+    <string name="remote_audio_error_duplicate_record_sources">録音ソース1と録音ソース2に同じソースは選択できません</string>
+    <string name="remote_audio_error_hfp_a2dp_conflict">HFP と A2DP は同時に有効にできません</string>
+    <string name="remote_audio_error_raw_mic_single_limit">なしモードでは Raw MIC 録音ソースは 1 系統までです</string>
+    <string name="remote_audio_error_raw_mic_call_forward_mismatch">なしモードでは Raw MIC 録音ソースと通話転送ソースを一致させる必要があります</string>
+    <string name="remote_audio_error_unknown_record_source">不明な録音ソースです</string>
+    <string name="remote_audio_error_unknown_audio_mode">不明なモードです</string>
+
+    <string name="remote_audio_status_line_device_connection">デバイス接続: %1$s</string>
+    <string name="remote_audio_status_line_recording_state">録音状態: %1$s</string>
+    <string name="remote_audio_status_line_current_file">今回のファイル: %1$s</string>
+    <string name="remote_audio_status_line_record_source_1_bytes">録音ソース1のバイト数: %1$d</string>
+    <string name="remote_audio_status_line_record_source_2_bytes">録音ソース2のバイト数: %1$d</string>
+    <string name="remote_audio_status_line_playback_state">再生状態: %1$s</string>
+    <string name="remote_audio_state_recording">録音中</string>
+    <string name="remote_audio_state_idle">待機中</string>
+    <string name="remote_audio_state_not_playing">未再生</string>
+    <string name="remote_audio_file_name_pattern">%1$s_%2$s_%3$s_%4$s.pcm</string>
+    <string name="remote_audio_file_info_format">%1$s KB | %2$s s | %3$s</string>
+
+    <string name="assistant_stage_default">—</string>
+    <string name="assistant_stage_closed">閉じました</string>
+    <string name="assistant_stage_ready">長押しで通話、離して送信</string>
+    <string name="assistant_stage_preparing">準備中…</string>
+    <string name="assistant_stage_listening">聞いています…</string>
+    <string name="assistant_stage_thinking">考え中…</string>
+    <string name="assistant_stage_finished">完了。長押しで次のラウンドを開始します</string>
+    <string name="assistant_stage_connect_failed">接続に失敗しました</string>
+    <string name="assistant_stage_error">エラー</string>
+    <string name="assistant_stage_no_input_close">入力がありません、2秒後に閉じます</string>
+
+    <string name="assistant_greeting_prompt">はい、聞いています</string>
+    <string name="assistant_no_input_retry_hint">聞き取れませんでした。長押しで通話し、もう一度お試しください</string>
+    <string name="assistant_no_input_dismiss_hint">必要な時は呼び出してください</string>
+    <string name="assistant_speech_short_hint">聞き取れませんでした。もう一度言っていただけますか?</string>
+    <string name="assistant_no_command_text">実行可能なコマンドを受信できませんでした。</string>
+
+    <string name="title_assistant_settings">アシスタント設定</string>
+    <string name="title_assistant_settings_tts">回答読み上げ</string>
+    <string name="summary_assistant_settings_tts">オンにすると、AIアシスタントの回答が読み上げられます</string>
+
+    <string name="tips_speech_service_failed_format">%1$s の起動に失敗しました\n %2$s</string>
+    <string name="notification_title_prompt">Prompt</string>
+    <string name="speech_error_scene_translate">翻訳</string>
+    <string name="speech_error_scene_transcribe">転写</string>
+    <string name="speech_error_scene_minutes">議事録</string>
+
+    <string name="ota_toast_enable_bluetooth">Bluetoothをオンにしてください</string>
+    <string name="ota_toast_fw_config_empty">ファームウェア設定が空です。ダウンロードできません</string>
+    <string name="ota_toast_missing_bt_permission">Bluetooth権限がありません。ケースに接続できません</string>
+    <string name="ota_toast_download_pkg_first">先にアップグレードパッケージをダウンロードしてください</string>
+    <string name="ota_toast_pkg_unavailable">アップグレードパッケージが利用できません。再度ダウンロードしてください</string>
+    <string name="ota_toast_bt_not_supported">このデバイスはBluetoothをサポートしていません</string>
+    <string name="ota_toast_bt_scanner_unavailable">Bluetoothスキャナーが利用できません</string>
+    <string name="ota_toast_select_case">グラスケースを選択してください</string>
+    <string name="ota_toast_select_case_first">先にグラスケースを選択してください</string>
+    <string name="ota_toast_case_not_connected">ケースが接続されていません。ケースを再選択してください</string>
+    <string name="ota_toast_case_connection_lost">ケース接続が切断されました。ケースを再選択してください</string>
+    <string name="ota_toast_battery_read_failed">バッテリーの読み取りに失敗しました。再試行してください</string>
+    <string name="ota_toast_bt_disabled">Bluetoothが利用できません。先にオンにしてください</string>
+    <string name="ota_toast_download_failed">ダウンロードに失敗しました</string>
+    <string name="ota_toast_case_battery_low_format">ケースのバッテリーは少なくとも%1$d%%必要です</string>
+    <string name="ota_toast_phone_battery_unreadable">携帯のバッテリーを読み取れません。バッテリー残量にご注意ください</string>
+    <string name="ota_toast_phone_battery_low_format">携帯のバッテリーは%1$d%%です。続行するには少なくとも%2$d%%必要です</string>
+
+    <string name="ota_dialog_start_upgrade_title">アップグレード開始</string>
+    <string name="ota_dialog_prepare_message">グラスをケースに入れてから、「次へ」をタップしてケースの検索を開始してください。</string>
+    <string name="ota_dialog_next">次へ</string>
+    <string name="ota_dialog_scan_case_title">ケースを検索</string>
+    <string name="ota_dialog_rescan">再検索</string>
+    <string name="ota_dialog_connect">接続</string>
+    <string name="ota_dialog_reselect_case_title">ケースを再選択</string>
+    <string name="ota_dialog_reselect_case_message">現在のケース接続が切断され、再検索されます。再選択後はアップグレードパッケージを再アップロードする必要があります。</string>
+    <string name="ota_dialog_reselect_case_positive">再選択</string>
+
+    <string name="ota_btn_start_upgrade">アップグレード開始</string>
+    <string name="ota_btn_connecting">接続中...</string>
+    <string name="ota_btn_waiting_case_info">ケース情報を待機中</string>
+    <string name="ota_btn_reading_battery">バッテリー読み取り中...</string>
+    <string name="ota_btn_uploading">アップロード中...</string>
+    <string name="ota_btn_waiting_verify">検証中...</string>
+    <string name="ota_btn_checking_comm">通信確認中...</string>
+    <string name="ota_btn_upgrading">アップグレード中...</string>
+    <string name="ota_btn_retry_formal_upgrade">アップグレード再試行</string>
+    <string name="ota_btn_complete">完了</string>
+
+    <string name="ota_progress_scan_failed_format">ケース検索に失敗しました。エラーコード: %1$d</string>
+    <string name="ota_progress_upgrade_completed">アップグレードが完了しました。「完了」をタップしてホームに戻ってください</string>
+    <string name="ota_progress_pkg_ready">アップグレードパッケージの準備が完了しました。「アップグレード開始」をタップし、ガイドに従ってケースに接続してください</string>
+    <string name="ota_progress_scanning_case">ケースを検索中です。接続するデバイスを選択してください</string>
+    <string name="ota_progress_connecting_case_format">ケースに接続中: %1$s</string>
+    <string name="ota_progress_uploading_pkg">アップグレードパッケージをケースにアップロード中...</string>
+    <string name="ota_progress_starting_step1">正式アップグレードを開始: ステップ1...</string>
+    <string name="ota_progress_exiting_for_retry">現在のOTA状態を終了し、再試行の準備中...</string>
+    <string name="ota_progress_step2">ステップ2...</string>
+    <string name="ota_progress_completing">アップグレード完了、終了処理中...</string>
+    <string name="ota_progress_reading_case_state">ケース接続済み、バッテリーとステータスを読み取り中...</string>
+    <string name="ota_progress_reading_case_info">ケース接続済み、ケース情報を読み取り中...</string>
+    <string name="ota_progress_case_battery_low_format">ケースのバッテリーは%1$d%%で、必要な%2$d%%を下回っています。充電してからケースを再選択してください。</string>
+    <string name="ota_progress_case_connected_format">ケース接続済み\nバッテリー: %1$d%%  充電中: %2$s\n確認して「次へ」をタップし、パッケージをアップロードしてください。</string>
+    <string name="ota_progress_charging_yes">はい</string>
+    <string name="ota_progress_charging_no">いいえ</string>
+    <string name="ota_progress_formal_upgrade_failed_format">正式アップグレードに失敗しました: %1$s</string>
+    <string name="ota_progress_zip_verify_failed_format">ZIP検証に失敗しました: %1$s\nアップグレードパッケージを再アップロードしてください。</string>
+    <string name="ota_progress_pkg_verified_ready">パッケージ検証完了、「次へ」をタップして正式アップグレードを開始してください</string>
+    <string name="ota_progress_formal_upgrading_format">正式アップグレード中: %1$d%%</string>
+    <string name="ota_progress_uploading_format">パッケージアップロード中: %1$d%%</string>
+    <string name="ota_progress_waiting_case_verify">ケースがパッケージを検証するのを待機中...</string>
+    <string name="ota_progress_pkg_uploaded_waiting_verify">パッケージはアップロード済みです。ケースがZIPを検証するのをお待ちください...</string>
+    <string name="ota_progress_case_rejected_pkg">ケースがアップグレードパッケージを拒否しました</string>
+    <string name="ota_progress_reading_latest_battery">最新のバッテリーを読み取り中...</string>
+    <string name="ota_progress_checking_comm">通信ステータスを確認中...</string>
+    <string name="ota_progress_comm_check_failed">通信確認に失敗しました。グラスがケースに正しく入って接触が良好であることを確認してから、「アップグレード再試行」をタップしてください</string>
+    <string name="ota_progress_upload_failed_format">アップロードに失敗しました: %1$s\n「次へ」をタップして再アップロードしてください。</string>
+    <string name="ota_progress_case_connect_failed_format">ケース接続に失敗しました: %1$s\nアップグレードを再開し、ケースを再度選択してください。</string>
+    <string name="ota_progress_case_info_read_failed_format">ケース情報の読み取りに失敗しました: %1$s\nアップグレードを再開し、ケースを再度選択してください。</string>
+    <string name="ota_progress_local_upgrade">ローカルアップグレード</string>
+</resources>

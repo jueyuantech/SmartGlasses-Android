@@ -1,0 +1,42 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.Glasses" parent="Theme.MaterialComponents.Light.NoActionBar.Bridge">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">@color/purple_200</item>
+        <item name="colorPrimaryVariant">@color/purple_700</item>
+        <item name="colorOnPrimary">@color/black</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">@color/teal_200</item>
+        <item name="colorSecondaryVariant">@color/teal_200</item>
+        <item name="colorOnSecondary">@color/black</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.Glasses.AlertDialog</item>
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.Glasses.AlertDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Glasses.AlertDialog</item>
+        <item name="android:progressBarStyle">@style/Widget.Glasses.ProgressBar</item>
+        <item name="android:progressBarStyleSmall">@style/Widget.Glasses.ProgressBar</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">@color/gray_700</item>
+        <!-- Customize your theme here. -->
+        <item name="android:forceDarkAllowed" tools:targetApi="q">true</item>
+    </style>
+
+    <style name="ThemeOverlay.Glasses.AlertDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="colorAccent">@color/venus_green</item>
+        <item name="android:colorAccent">@color/venus_green</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Glasses.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Glasses.DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Glasses.DialogButton</item>
+        <item name="android:windowBackground">@color/white</item>
+        <item name="android:windowAnimationStyle">@style/Animation.AppCompat.Dialog</item>
+    </style>
+
+    <style name="Widget.Glasses.DialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/venus_green</item>
+        <item name="textAllCaps">false</item>
+    </style>
+
+    <style name="Widget.Glasses.ProgressBar" parent="Widget.AppCompat.ProgressBar">
+        <item name="android:indeterminateTint">@color/venus_green</item>
+        <item name="android:indeterminateTintMode">src_in</item>
+    </style>
+</resources>

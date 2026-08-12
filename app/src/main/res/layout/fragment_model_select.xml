@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_dialog_func_config"
+    android:minHeight="360dp"
+    android:orientation="vertical"
+    tools:context=".ModelSelectFragment">
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            android:id="@+id/iv_close"
+            android:layout_width="@dimen/iv_close_width"
+            android:layout_height="@dimen/iv_close_height"
+            android:layout_alignParentStart="true"
+            android:layout_marginHorizontal="15dp"
+            android:layout_marginVertical="15dp"
+            android:paddingHorizontal="@dimen/iv_close_padding_horizontal"
+            android:paddingVertical="@dimen/iv_close_padding_vertical"
+            android:scaleType="fitXY"
+            android:src="@drawable/baseline_close_24" />
+
+        <ImageView
+            android:id="@+id/iv_sure"
+            android:layout_width="@dimen/iv_close_width"
+            android:layout_height="@dimen/iv_close_height"
+            android:layout_alignParentEnd="true"
+            android:layout_marginHorizontal="15dp"
+            android:layout_marginVertical="15dp"
+            android:paddingHorizontal="@dimen/iv_close_padding_horizontal"
+            android:paddingVertical="@dimen/iv_close_padding_vertical"
+            android:scaleType="fitXY"
+            android:src="@drawable/baseline_check_24" />
+    </RelativeLayout>
+
+    <ListView
+        android:id="@+id/lv_config"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="12dp"
+        android:layout_marginVertical="25dp"
+        android:layout_marginHorizontal="20dp"
+        android:listSelector="@android:color/transparent"/>
+</LinearLayout>
