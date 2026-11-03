@@ -15,12 +15,12 @@ import androidx.annotation.Nullable;
 import com.airbnb.lottie.LottieAnimationView;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.jueyuantech.glasses.R;
-
 public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
     private TextView stageTv;
     private TextView questionTv;
     private TextView answerTv;
     private LottieAnimationView waveLav;
+    private View preparingProgressView;
     private View recordContainer;
     private View questionContainer;
     private View answerContainer;
@@ -31,6 +31,9 @@ public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
             if (!isAdded()) {
                 return;
             }
+            AssistantController controller = AssistantController.getInstance();
+            boolean continuousMode = controller.isContinuousVoiceInteractionActive();
+            boolean showPreparing = state.stage == AssistantController.AssistantStage.PREPARING;
             if (stageTv != null) {
                 stageTv.setText(state.stageText);
             }
@@ -41,10 +44,14 @@ public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
                 answerTv.setText(state.answerText);
             }
             if (waveLav != null) {
-                waveLav.setVisibility(state.showWave ? View.VISIBLE : View.GONE);
+                waveLav.setVisibility(state.showWave && !showPreparing && !continuousMode ? View.VISIBLE : View.GONE);
+            }
+            if (preparingProgressView != null) {
+                preparingProgressView.setVisibility(showPreparing ? View.VISIBLE : View.GONE);
             }
             if (recordContainer != null) {
-                recordContainer.setVisibility(state.showWave ? View.GONE : View.VISIBLE);
+                boolean showRecord = continuousMode || (!state.showWave && !showPreparing);
+                recordContainer.setVisibility(showRecord ? View.VISIBLE : View.GONE);
             }
             if (questionContainer != null) {
                 boolean showQuestion = state.questionText != null && state.questionText.trim().length() > 0 && !"—".equals(state.questionText);
@@ -80,37 +87,71 @@ public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
         questionTv = root.findViewById(R.id.tv_question);
         answerTv = root.findViewById(R.id.tv_answer);
         waveLav = root.findViewById(R.id.lav_wave);
+        preparingProgressView = root.findViewById(R.id.pb_preparing);
         recordContainer = root.findViewById(R.id.mcv_record);
         questionContainer = root.findViewById(R.id.mcv_question);
         answerContainer = root.findViewById(R.id.mcv_answer);
         View record = root.findViewById(R.id.ib_record);
         if (record != null) {
             record.setOnTouchListener((v, event) -> {
+                AssistantController controller = AssistantController.getInstance();
+                if (controller.isContinuousVoiceInteractionActive()) {
+                    switch (event.getAction()) {
+                        case MotionEvent.ACTION_DOWN:
+                            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                            if (recordContainer != null) {
+                                recordContainer.setPressed(true);
+                            }
+                            v.setPressed(true);
+                            return true;
+                        case MotionEvent.ACTION_UP:
+                            if (v.isPressed()) {
+                                controller.onRecordPressDown();
+                            }
+                            if (recordContainer != null) {
+                                recordContainer.setPressed(false);
+                            }
+                            v.setPressed(false);
+                            return true;
+                        case MotionEvent.ACTION_CANCEL:
+                        case MotionEvent.ACTION_OUTSIDE:
+                            if (recordContainer != null) {
+                                recordContainer.setPressed(false);
+                            }
+                            v.setPressed(false);
+                            return true;
+                        default:
+                            return false;
+                    }
+                }
+
                 switch (event.getAction()) {
                     case MotionEvent.ACTION_DOWN:
                         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                         if (recordContainer != null) {
                             recordContainer.setPressed(true);
                         }
-                        AssistantController.getInstance().onRecordPressDown();
+                        controller.onRecordPressDown();
                         v.setPressed(true);
                         return true;
                     case MotionEvent.ACTION_UP:
-                        AssistantController.getInstance().onRecordPressUp();
+                        controller.onRecordPressUp();
                         if (recordContainer != null) {
                             recordContainer.setPressed(false);
                         }
                         v.setPressed(false);
                         return true;
                     case MotionEvent.ACTION_CANCEL:
-                        AssistantController.getInstance().onRecordPressCancel();
+                    case MotionEvent.ACTION_OUTSIDE:
+                        controller.onRecordPressCancel();
                         if (recordContainer != null) {
                             recordContainer.setPressed(false);
                         }
                         v.setPressed(false);
                         return true;
+                    default:
+                        return false;
                 }
-                return false;
             });
         }
         return root;

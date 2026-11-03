@@ -68,7 +68,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:textColor="#80000000"
+                    android:textColor="?android:attr/textColorSecondary"
                     android:textSize="12sp" />
 
                 <LinearLayout
@@ -83,7 +83,7 @@
                         android:id="@+id/tv_audio_path"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:textColor="#80000000"
+                        android:textColor="?android:attr/textColorSecondary"
                         android:textSize="11sp" />
 
                     <TextView
@@ -118,7 +118,7 @@
                                 android:layout_height="88dp"
                                 android:gravity="center"
                                 android:text="@string/translate_session_audio_empty"
-                                android:textColor="#80000000"
+                                android:textColor="?android:attr/textColorSecondary"
                                 android:textSize="14sp" />
                         </FrameLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -178,7 +178,7 @@
                         android:layout_height="wrap_content"
                         android:layout_alignParentStart="true"
                         android:text="00:00"
-                        android:textColor="#80000000"
+                        android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -198,7 +198,7 @@
                         android:layout_height="wrap_content"
                         android:layout_alignParentEnd="true"
                         android:text="00:00"
-                        android:textColor="#80000000"
+                        android:textColor="?android:attr/textColorSecondary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </RelativeLayout>

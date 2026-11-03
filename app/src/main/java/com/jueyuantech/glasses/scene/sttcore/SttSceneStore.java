@@ -6,6 +6,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.jueyuantech.glasses.scene.speech.process.audiototext.AudioToTextResult;
+import com.jueyuantech.glasses.util.AccumulatedDurationTracker;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,6 +36,7 @@ public final class SttSceneStore {
     private String func;
     private String mode;
     private String previewText;
+    private final AccumulatedDurationTracker durationTracker = new AccumulatedDurationTracker();
 
     private SttSceneStore() {
     }
@@ -71,6 +73,7 @@ public final class SttSceneStore {
         this.messages.clear();
         this.activeMessageIndexByChannel.clear();
         this.nextStableMessageId = 1L;
+        durationTracker.onStarted();
         notifyStateAndReset(SttSceneUpdate.TYPE_RESET);
     }
 
@@ -78,6 +81,7 @@ public final class SttSceneStore {
         state = SttSceneSnapshot.STATE_STARTING;
         previewText = null;
         activeMessageIndexByChannel.clear();
+        durationTracker.onResumed();
         notifyStateAndReset(SttSceneUpdate.TYPE_STATE_CHANGED);
     }
 
@@ -90,6 +94,7 @@ public final class SttSceneStore {
         state = SttSceneSnapshot.STATE_PAUSED;
         previewText = null;
         activeMessageIndexByChannel.clear();
+        durationTracker.onPaused();
         notifyStateAndReset(SttSceneUpdate.TYPE_STATE_CHANGED);
     }
 
@@ -102,6 +107,7 @@ public final class SttSceneStore {
         messages.clear();
         activeMessageIndexByChannel.clear();
         nextStableMessageId = 1L;
+        durationTracker.onStopped();
         notifyStateAndReset(SttSceneUpdate.TYPE_RESET);
     }
 
@@ -114,6 +120,7 @@ public final class SttSceneStore {
         this.messages.clear();
         this.activeMessageIndexByChannel.clear();
         this.nextStableMessageId = 1L;
+        durationTracker.reset();
         notifyStateAndReset(SttSceneUpdate.TYPE_RESET);
     }
 
@@ -176,6 +183,14 @@ public final class SttSceneStore {
     @NonNull
     public synchronized SttSceneSnapshot getSnapshot() {
         return buildSnapshot();
+    }
+
+    /**
+     * 当前场景会话已累计的运行时长（毫秒）。时长由本单例持有，
+     * 与场景状态同生命周期，Activity 重建后仍可恢复，避免"后台运行后重新进入页面计时从 0 开始"的问题。
+     */
+    public synchronized long getElapsedMs() {
+        return durationTracker.getElapsedMs();
     }
 
     @NonNull

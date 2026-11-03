@@ -1,10 +1,14 @@
 package com.jueyuantech.glasses.device;
 
 import android.bluetooth.BluetoothDevice;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.SystemClock;
 
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.venussdk.VNCommon;
@@ -40,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 class H6DeviceManagerImpl implements IDeviceManagerImpl {
     private static final String TAG = "H6DeviceMgr";
@@ -59,6 +64,48 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
         this.callback = callback;
         h6DeviceApi.addRuntimeListener(h6RuntimeListener);
         h6DeviceApi.system().addSystemIndListener(systemIndListener);
+        registerSystemTimeReceiver();
+    }
+
+    private void registerSystemTimeReceiver() {
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_DATE_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            appContext.registerReceiver(timeChangedReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            appContext.registerReceiver(timeChangedReceiver, filter);
+        }
+    }
+
+    private final BroadcastReceiver timeChangedReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            LogUtil.i("[" + TAG + "] system time broadcast=" + action
+                    + ", bizReady=" + h6DeviceApi.isBizReady());
+            maybePushTimeOnSystemChanged();
+        }
+    };
+
+    private long lastTimePushAtRealtimeMs = 0L;
+
+    private void maybePushTimeOnSystemChanged() {
+        if (!h6DeviceApi.isBizReady()) {
+            return;
+        }
+
+        /*
+         *  防抖计时用 elapsedRealtime（单调递增时钟），
+         *  不使用System.currentTimeMillis()，因为它会随用户修改系统时间跳变，一旦时间往回拨，差值变负，间隔判断会永远失效。
+         */
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastTimePushAtRealtimeMs < 1500L) {
+            return;
+        }
+        lastTimePushAtRealtimeMs = now;
+        syncTime(-1);
     }
 
     @Override
@@ -271,6 +318,16 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
     }
 
     @Override
+    public void setDisplayPosition(int position, VNCommonCallBack<Void> callback) {
+        h6DeviceApi.system().setDisplayPosition(position, callback);
+    }
+
+    @Override
+    public void getDisplayPosition(VNCommonCallBack<Integer> callback) {
+        h6DeviceApi.system().getDisplayPosition(callback);
+    }
+
+    @Override
     public void setHeadGestureConfig(HeadGestureConfig config, VNCommonCallBack<Void> callback) {
         h6DeviceApi.system().setHeadGestureConfig(config, callback);
     }
@@ -321,6 +378,11 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
     }
 
     @Override
+    public void setScreenOnScope(int scope, VNCommonCallBack<Void> callback) {
+        h6DeviceApi.system().setScreenOnScope(scope, callback);
+    }
+
+    @Override
     public void sendKeepAlive() {
         h6DeviceApi.system().sendKeepAlive();
     }
@@ -363,6 +425,16 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
     @Override
     public void setNotificationEnabled(int enabled, VNCommonCallBack<Void> callback) {
         h6DeviceApi.system().setNotificationEnabled(enabled, callback);
+    }
+
+    @Override
+    public void getImuDoubleTapEnabled(VNCommonCallBack<Integer> callback) {
+        h6DeviceApi.system().getImuDoubleTapEnabled(callback);
+    }
+
+    @Override
+    public void setImuDoubleTapEnabled(int enabled, VNCommonCallBack<Void> callback) {
+        h6DeviceApi.system().setImuDoubleTapEnabled(enabled, callback);
     }
 
     @Override
@@ -530,6 +602,14 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
                 callback.onTouchEvent(event);
             }
         }
+
+        @Override
+        public void onAttachmentStateChanged(int attachmentSide, int attachmentType) {
+            LogUtil.i("[" + TAG + "] receive onAttachmentTypeChanged side=" + attachmentSide + ", type=" + attachmentType);
+            if (callback != null) {
+                callback.onAttachmentStateChanged(attachmentSide, attachmentType);
+            }
+        }
     };
 
     private void handleBizReady(int readyCount) {
@@ -550,6 +630,8 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
     private void syncTime(final int readyCount) {
         long ts = System.currentTimeMillis() / 1000;
         final TimeConfig timeConfig = new TimeConfig();
+        //刷新当前系统时区
+        H6_TIME_FORMAT.setTimeZone(TimeZone.getDefault());
         timeConfig.setTime(H6_TIME_FORMAT.format(new Date()));
         timeConfig.setTimestamp(ts);
         timeConfig.setUserFormat("HH:mm");

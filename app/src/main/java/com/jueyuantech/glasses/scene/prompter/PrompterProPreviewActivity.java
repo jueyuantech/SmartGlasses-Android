@@ -6,10 +6,15 @@ import android.content.ServiceConnection;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.text.Layout;
+import android.text.Spannable;
+import android.text.SpannableString;
 import android.text.TextUtils;
+import android.text.style.CharacterStyle;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
+import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -20,6 +25,7 @@ import android.widget.TextView;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.common.UserPromptHelper;
@@ -33,6 +39,7 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
 
     private static final String EXTRA_FILE_PATH = "extra_file_path";
     private static final String EXTRA_AUTO_START = "extra_auto_start";
+    private static final String EXTRA_START_LINE = "extra_start_line";
     private static final int REQ_EDIT = 1;
     private static final int MODE_FOLLOW = 0;
 
@@ -42,7 +49,7 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
     private TextView mWordCountTv;
     private TextView mContentTv;
     private ScrollView mContentSv;
-    private View mVisibleWindowV;
+    private TextView mStartLineHintTv;
     private SeekBar mFontSb;
     private Button mEditBtn;
     private Button mStartBtn;
@@ -54,6 +61,8 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
     private int mLastMeasureReqId = 0;
     private int mMeasuredTotalLines = 0;
     private int mMeasuredVisibleLines = 0;
+    private int mSelectedStartLine = 0;
+    private boolean mStartLinePicked;
 
     private final PrompterProService.MeasureCallback mMeasureCb = new PrompterProService.MeasureCallback() {
         @Override
@@ -62,11 +71,18 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
             if (mFile == null) return;
             if (!TextUtils.equals(filePath, mFile.getAbsolutePath())) return;
             String safeText = displayText == null ? "" : displayText;
-            mContentTv.setText(safeText);
             mMeasuredTotalLines = Math.max(0, totalLines);
             mMeasuredVisibleLines = Math.max(0, maxVisibleLines);
             updateWordCount(safeText, mMeasuredTotalLines, mMeasuredVisibleLines);
-            updateVisibleWindowIndicator();
+            mContentTv.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (mSelectedStartLine >= mMeasuredTotalLines && mMeasuredTotalLines > 0) {
+                        clearSelectedStartLine(false);
+                    }
+                    refreshDisplayTextWithHighlight(safeText);
+                }
+            });
         }
 
         @Override
@@ -77,7 +93,6 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
             mMeasuredTotalLines = 0;
             mMeasuredVisibleLines = 0;
             updateWordCount("", 0, 0);
-            updateVisibleWindowIndicator();
             ToastUtil.toast(PrompterProPreviewActivity.this, getString(R.string.prompter_file_load_err_1));
         }
     };
@@ -132,36 +147,69 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
         mWordCountTv = findViewById(R.id.tv_preview_word_count);
         mContentTv = findViewById(R.id.tv_preview_content);
         mContentSv = findViewById(R.id.sv_preview_content);
-        mVisibleWindowV = findViewById(R.id.v_preview_visible_window);
+        mStartLineHintTv = findViewById(R.id.tv_preview_start_line_hint);
         mFontSb = findViewById(R.id.sb_font_preview);
         mEditBtn = findViewById(R.id.btn_preview_edit);
         mStartBtn = findViewById(R.id.btn_preview_start);
         mEditBtn.setOnClickListener(this);
         mStartBtn.setOnClickListener(this);
-        mContentSv.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            @Override
-            public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                updateVisibleWindowIndicator();
-            }
-        });
         mContentTv.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override
             public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                updateVisibleWindowIndicator();
+                if (mSelectedStartLine > 0) {
+                    CharSequence current = mContentTv.getText();
+                    if (current != null) {
+                        refreshDisplayTextWithHighlight(current.toString());
+                    }
+                }
             }
         });
 
-        mFontSb.setMax(2);
+        mContentSv.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent event) {
+                if (event == null) return false;
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    mContentTouchDownX = event.getX();
+                    mContentTouchDownY = event.getY();
+                    mContentTouchDownMs = System.currentTimeMillis();
+                } else if (action == MotionEvent.ACTION_UP) {
+                    long elapsed = System.currentTimeMillis() - mContentTouchDownMs;
+                    float dx = Math.abs(event.getX() - mContentTouchDownX);
+                    float dy = Math.abs(event.getY() - mContentTouchDownY);
+                    if (elapsed <= CONTENT_TAP_TIMEOUT_MS
+                            && dx <= CONTENT_TAP_SLOP
+                            && dy <= CONTENT_TAP_SLOP) {
+                        float[] touchPtInTv = new float[2];
+                        touchPtInTv[0] = event.getRawX();
+                        touchPtInTv[1] = event.getRawY();
+                        int[] tvScreenLoc = new int[2];
+                        mContentTv.getLocationOnScreen(tvScreenLoc);
+                        float xInTv = touchPtInTv[0] - tvScreenLoc[0];
+                        float yInTv = touchPtInTv[1] - tvScreenLoc[1];
+                        if (xInTv >= 0 && xInTv <= mContentTv.getWidth()
+                                && yInTv >= 0 && yInTv <= mContentTv.getHeight()) {
+                            handleContentClick((int) xInTv, (int) yInTv);
+                        }
+                    }
+                }
+                return false;
+            }
+        });
+
+        mFontSb.setMax(PrompterProUtils.FONT_LEVEL_MAX);
         mFontSb.setProgress(mFontLevel);
         mFontSb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (!fromUser) return;
-                int level = clampInt(progress, 0, 2);
+                int level = clampInt(progress, PrompterProUtils.FONT_LEVEL_MIN, PrompterProUtils.FONT_LEVEL_MAX);
                 if (mFontLevel == level) return;
                 mFontLevel = level;
                 PrompterProUtils.setFontLevel(mFontLevel);
                 applyFontLevel();
+                clearSelectedStartLine(true);
                 requestMeasure();
             }
 
@@ -171,7 +219,7 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
-                int snapped = clampInt(seekBar.getProgress(), 0, 2);
+                int snapped = clampInt(seekBar.getProgress(), PrompterProUtils.FONT_LEVEL_MIN, PrompterProUtils.FONT_LEVEL_MAX);
                 if (seekBar.getProgress() != snapped) {
                     seekBar.setProgress(snapped);
                 }
@@ -180,6 +228,7 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
 
         applyFontLevel();
         loadFile();
+        updateStartLineHintText();
     }
 
     @Override
@@ -205,6 +254,7 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
             mFontLevel = newLevel;
             mFontSb.setProgress(mFontLevel);
             applyFontLevel();
+            clearSelectedStartLine(false);
             requestMeasure();
         }
     }
@@ -219,8 +269,16 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
         if (TextUtils.isEmpty(path)) return;
         mFile = new File(path);
         loadFile();
+        clearSelectedStartLine(false);
         requestMeasure();
     }
+
+    private float mContentTouchDownX;
+    private float mContentTouchDownY;
+    private long mContentTouchDownMs;
+
+    private static final int CONTENT_TAP_SLOP = 12;
+    private static final long CONTENT_TAP_TIMEOUT_MS = 350L;
 
     @Override
     public void onClick(View v) {
@@ -277,10 +335,10 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
                 this,
                 blockingViewId,
                 () -> runOnUiThread(() -> openLive(true)),
-                msg -> runOnUiThread(() -> UserPromptHelper.showSetViewFailure(
+                (code, msg) -> runOnUiThread(() -> UserPromptHelper.showSetViewFailure(
                         PrompterProPreviewActivity.this,
                         "prompter.preview.start",
-                        -1,
+                        code,
                         msg
                 ))
         );
@@ -288,9 +346,21 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
 
     private void openLive(boolean autoStart) {
         if (mFile == null) return;
+        int total = Math.max(0, mMeasuredTotalLines);
+        int visible = Math.max(0, mMeasuredVisibleLines);
+        int upper;
+        if (total <= 0) {
+            upper = 0;
+        } else if (visible <= 0 || total <= visible) {
+            upper = total - 1;
+        } else {
+            upper = total - visible + 1;
+        }
+        int safeStartLine = clampInt(mSelectedStartLine, 0, Math.max(0, upper));
         Intent i = new Intent(this, PrompterProLiveActivity.class);
         i.putExtra(EXTRA_FILE_PATH, mFile.getAbsolutePath());
         i.putExtra(EXTRA_AUTO_START, autoStart);
+        i.putExtra(EXTRA_START_LINE, safeStartLine);
         startActivity(i);
     }
 
@@ -305,7 +375,7 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
         mMeasuredVisibleLines = 0;
         updateWordCount("", 0, 0);
         mContentTv.setText(getString(R.string.prompter_loading));
-        updateVisibleWindowIndicator();
+        clearSelectedStartLine(false);
     }
 
     private void applyFontLevel() {
@@ -318,7 +388,10 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
                 int scaledLineSpacePx = Math.max(0, Math.round(PrompterProService.DEFAULT_LINE_SPACE_PX * scale));
                 mContentTv.setTextSize(TypedValue.COMPLEX_UNIT_PX, scaledFontPx);
                 mContentTv.setLineSpacing(scaledLineSpacePx, 1f);
-                updateVisibleWindowIndicator();
+                CharSequence current = mContentTv.getText();
+                if (current != null) {
+                    refreshDisplayTextWithHighlight(current.toString());
+                }
             }
         });
     }
@@ -363,32 +436,123 @@ public class PrompterProPreviewActivity extends AppCompatActivity implements Vie
         mWordCountTv.setText(getString(R.string.prompter_word_count_format, count, visibleLines, pages));
     }
 
-    private void updateVisibleWindowIndicator() {
-        if (mVisibleWindowV == null || mContentSv == null || mContentTv == null) return;
-        mContentSv.post(new Runnable() {
-            @Override
-            public void run() {
-                if (mMeasuredVisibleLines <= 0) {
-                    mVisibleWindowV.setVisibility(View.GONE);
-                    return;
+    private void handleContentClick(int touchXInTv, int touchYInTv) {
+        Layout layout = mContentTv.getLayout();
+        if (layout == null) return;
+        int lineCount = layout.getLineCount();
+        if (lineCount <= 0) return;
+        int line;
+        try {
+            int offset = mContentTv.getOffsetForPosition(touchXInTv, touchYInTv);
+            if (offset < 0) offset = 0;
+            if (offset > layout.getText().length()) offset = layout.getText().length();
+            line = layout.getLineForOffset(offset);
+        } catch (Throwable ignored) {
+            line = 0;
+        }
+        int safeMaxLine = mMeasuredTotalLines > 0
+                ? Math.min(mMeasuredTotalLines - 1, lineCount - 1)
+                : lineCount - 1;
+        if (safeMaxLine < 0) return;
+        line = clampInt(line, 0, safeMaxLine);
+        mSelectedStartLine = line;
+        mStartLinePicked = true;
+        CharSequence current = mContentTv.getText();
+        refreshDisplayTextWithHighlight(current != null ? current.toString() : "");
+        updateStartLineHintText();
+    }
+
+    private void clearSelectedStartLine(boolean showToast) {
+        mSelectedStartLine = 0;
+        mStartLinePicked = false;
+        CharSequence current = mContentTv.getText();
+        if (current != null) {
+            mContentTv.setText(current.toString());
+        }
+        updateStartLineHintText();
+        if (showToast) {
+            ToastUtil.toast(this, "字号已调整，起始位置已重置");
+        }
+    }
+
+    private void refreshDisplayTextWithHighlight(String rawText) {
+        if (mContentTv == null) return;
+        if (TextUtils.isEmpty(rawText)) {
+            mContentTv.setText("");
+            return;
+        }
+        if (mSelectedStartLine < 0 || !mStartLinePicked) {
+            mContentTv.setText(rawText);
+            return;
+        }
+        Layout layout = mContentTv.getLayout();
+        int lineCount = layout != null ? layout.getLineCount() : 0;
+        if (layout == null || lineCount <= 0) {
+            final String finalRawText = rawText;
+            mContentTv.post(new Runnable() {
+                @Override
+                public void run() {
+                    refreshDisplayTextWithHighlight(finalRawText);
                 }
-                int viewportHeight = mContentSv.getHeight() - mContentSv.getPaddingTop() - mContentSv.getPaddingBottom();
-                int lineHeight = mContentTv.getLineHeight();
-                if (viewportHeight <= 0 || lineHeight <= 0) {
-                    mVisibleWindowV.setVisibility(View.GONE);
-                    return;
-                }
-                int targetHeight = Math.max(lineHeight, mMeasuredVisibleLines * lineHeight);
-                targetHeight = Math.min(targetHeight, viewportHeight);
-                ViewGroup.LayoutParams lp = mVisibleWindowV.getLayoutParams();
-                if (lp == null) return;
-                if (lp.height != targetHeight) {
-                    lp.height = targetHeight;
-                    mVisibleWindowV.setLayoutParams(lp);
-                }
-                mVisibleWindowV.setVisibility(View.VISIBLE);
+            });
+            return;
+        }
+        int upperBound = mMeasuredTotalLines > 0
+                ? Math.min(mMeasuredTotalLines - 1, lineCount - 1)
+                : lineCount - 1;
+        int safeLine = clampInt(mSelectedStartLine, 0, Math.max(0, upperBound));
+        SpannableString sp = new SpannableString(rawText);
+        CharacterStyle[] oldSpans = sp.getSpans(0, sp.length(), CharacterStyle.class);
+        if (oldSpans != null) {
+            for (CharacterStyle oldSpan : oldSpans) {
+                sp.removeSpan(oldSpan);
             }
-        });
+        }
+        int spanStart;
+        int spanEnd;
+        try {
+            spanStart = layout.getLineStart(safeLine);
+            spanEnd = layout.getLineEnd(safeLine);
+        } catch (Throwable ignored) {
+            mContentTv.setText(rawText);
+            return;
+        }
+        if (spanStart < 0) spanStart = 0;
+        if (spanEnd > rawText.length()) spanEnd = rawText.length();
+        if (spanStart < spanEnd) {
+            int color;
+            try {
+                color = ContextCompat.getColor(this, R.color.venus_green);
+            } catch (Throwable ignored) {
+                color = 0xFF0076FF;
+            }
+            sp.setSpan(new ForegroundColorSpan(color), spanStart, spanEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        final int savedSvScrollX = mContentSv != null ? mContentSv.getScrollX() : 0;
+        final int savedSvScrollY = mContentSv != null ? mContentSv.getScrollY() : 0;
+        final int savedTvScrollY = mContentTv.getScrollY();
+        final int savedTvScrollX = mContentTv.getScrollX();
+        mContentTv.setText(sp);
+        if (mContentSv != null) {
+            mContentSv.post(new Runnable() {
+                @Override
+                public void run() {
+                    mContentSv.scrollTo(savedSvScrollX, savedSvScrollY);
+                    mContentTv.scrollTo(savedTvScrollX, savedTvScrollY);
+                }
+            });
+        }
+    }
+
+    private void updateStartLineHintText() {
+        if (mStartLineHintTv == null) return;
+        if (!mStartLinePicked) {
+            mStartLineHintTv.setVisibility(View.GONE);
+            return;
+        }
+        int displayLine = Math.max(1, mSelectedStartLine + 1);
+        mStartLineHintTv.setText("从第 " + displayLine + " 行开始");
+        mStartLineHintTv.setVisibility(View.VISIBLE);
     }
 
     private static int computeEstimatedPageCount(int totalLines, int visibleLines) {

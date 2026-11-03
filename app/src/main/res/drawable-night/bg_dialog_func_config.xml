@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夜间对话框背景：深色圆角 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:topLeftRadius="20dp" android:topRightRadius="20dp" />
+    <solid android:color="#FF1E1F33" />
+</shape>

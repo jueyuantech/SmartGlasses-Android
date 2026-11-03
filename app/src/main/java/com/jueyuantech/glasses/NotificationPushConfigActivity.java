@@ -1,5 +1,6 @@
 package com.jueyuantech.glasses;
 
+import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -16,16 +17,20 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.animation.Animation;
+import android.view.animation.RotateAnimation;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.RadioGroup;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.app.NotificationManagerCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
@@ -42,22 +47,33 @@ import com.jueyuantech.venussdk.bean.VNNotificationInfo;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Random;
-import java.util.Set;
 
 public class NotificationPushConfigActivity extends AppCompatActivity implements View.OnClickListener {
 
+
+    private static final int GRID_SPAN_COUNT = 4;
     private RelativeLayout mNotificationPushContainerRl;
-    private TextView mNotificationPushStateTv;
+    private SwitchCompat mNotificationPushStateTv;
     private Button mPkgResetBtn;
     private Button mPkgSelectAllBtn;
     private Button mPkgUnselectAllBtn;
     private View mNotificationTestConfigContainer;
+    private View mAppContentLl;
 
     private ImageView mBackIv;
 
-    private RecyclerView mAppRcv;
-    private ArrayList<PackageInfo> mPackageInfoList = new ArrayList<>();
-    private AppInfoAdapter mAppAdapter;
+    private RecyclerView mFavoriteRcv;
+    private RecyclerView mOtherRcv;
+    private FavoriteFlowAdapter mFavoriteAdapter;
+    private FavoriteFlowAdapter mOtherAdapter;
+
+    private RelativeLayout mOtherHeaderRl;
+    private ImageView mExpandArrowIv;
+    /** 其他应用区域是否展开，默认折叠 */
+    private boolean mOtherExpanded = false;
+
+    private final ArrayList<PackageInfo> mFavoriteList = new ArrayList<>();
+    private final ArrayList<PackageInfo> mOtherList = new ArrayList<>();
     private PackageManager packageManager;
 
     private NotificationPushManager mNotificationPushManager;
@@ -90,14 +106,25 @@ public class NotificationPushConfigActivity extends AppCompatActivity implements
         mPkgUnselectAllBtn = findViewById(R.id.btn_pkg_unselect_all);
         mPkgUnselectAllBtn.setOnClickListener(this);
         mNotificationTestConfigContainer = findViewById(R.id.rl_footer);
+        mAppContentLl = findViewById(R.id.ll_app_content);
 
-        mAppRcv = (RecyclerView) findViewById(R.id.rcv_app);
-        RecyclerView.LayoutManager layoutManager = new LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false);
-        mAppRcv.setLayoutManager(layoutManager);
+        // 常用应用
+        mFavoriteRcv = findViewById(R.id.rcv_favorite);
+        mFavoriteRcv.setLayoutManager(new GridLayoutManager(this, GRID_SPAN_COUNT));
+        mFavoriteAdapter = new FavoriteFlowAdapter(this, mFavoriteList);
+        mFavoriteRcv.setAdapter(mFavoriteAdapter);
 
-        mAppAdapter = new AppInfoAdapter(this, mPackageInfoList);
-        mAppRcv.setAdapter(mAppAdapter);
-        mAppAdapter.notifyDataSetChanged();
+        // 其他应用
+        mOtherRcv = findViewById(R.id.rcv_other);
+        mOtherRcv.setLayoutManager(new GridLayoutManager(this, GRID_SPAN_COUNT));
+        mOtherAdapter = new FavoriteFlowAdapter(this, mOtherList);
+        mOtherRcv.setAdapter(mOtherAdapter);
+
+        // 其他应用折叠/展开标题
+        mOtherHeaderRl = findViewById(R.id.rl_header_other);
+        mOtherHeaderRl.setOnClickListener(this);
+        mExpandArrowIv = findViewById(R.id.iv_expand_arrow);
+        applyOtherExpandedState(false);
 
         initNotiTestView();
     }
@@ -109,6 +136,7 @@ public class NotificationPushConfigActivity extends AppCompatActivity implements
         updateUI();
     }
 
+    @SuppressLint("NotifyDataSetChanged")
     @Override
     public void onClick(View v) {
         switch (v.getId()) {
@@ -120,15 +148,21 @@ public class NotificationPushConfigActivity extends AppCompatActivity implements
                 break;
             case R.id.btn_pkg_reset:
                 mNotificationPushManager.resetAllowedPkgSet();
-                mAppAdapter.notifyDataSetChanged();
+                updateUI();
                 break;
             case R.id.btn_pkg_select_all:
                 mNotificationPushManager.selectAllPkg();
-                mAppAdapter.notifyDataSetChanged();
+                mFavoriteAdapter.notifyDataSetChanged();
+                mOtherAdapter.notifyDataSetChanged();
                 break;
             case R.id.btn_pkg_unselect_all:
                 mNotificationPushManager.unselectAllPkg();
-                mAppAdapter.notifyDataSetChanged();
+                mFavoriteAdapter.notifyDataSetChanged();
+                mOtherAdapter.notifyDataSetChanged();
+                break;
+            case R.id.rl_header_other:
+                mOtherExpanded = !mOtherExpanded;
+                applyOtherExpandedState(true);
                 break;
             case R.id.btn_generate_id:
                 generateNewNotificationId();
@@ -140,18 +174,49 @@ public class NotificationPushConfigActivity extends AppCompatActivity implements
         }
     }
 
+    /**
+     * 应用其他应用区域的展开/折叠状态
+     */
+    private void applyOtherExpandedState(boolean animate) {
+        mOtherRcv.setVisibility(mOtherExpanded ? View.VISIBLE : View.GONE);
+
+        float targetRotation = mOtherExpanded ? 180f : 0f;
+        if (animate) {
+            RotateAnimation anim = new RotateAnimation(
+                    mExpandArrowIv.getRotation(), targetRotation,
+                    Animation.RELATIVE_TO_SELF, 0.5f,
+                    Animation.RELATIVE_TO_SELF, 0.5f);
+            anim.setDuration(200);
+            anim.setFillAfter(true);
+            mExpandArrowIv.startAnimation(anim);
+        } else {
+            mExpandArrowIv.setRotation(targetRotation);
+        }
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
     private void updateUI() {
         updateNotificationTestConfigVisibility();
 
-        if (mNotificationPushManager.isPushEnable()) {
-            mNotificationPushStateTv.setText(R.string.state_enabled);
-        } else {
-            mNotificationPushStateTv.setText(R.string.state_disabled);
-        }
+        boolean enable = mNotificationPushManager.isPushEnable();
+        mNotificationPushStateTv.setChecked(enable);
+        mAppContentLl.setAlpha(enable ? 1.0f : 0.4f);
+        mAppContentLl.setEnabled(enable);
+        mPkgResetBtn.setEnabled(enable);
+        mPkgSelectAllBtn.setEnabled(enable);
+        mPkgUnselectAllBtn.setEnabled(enable);
+        mPkgResetBtn.setAlpha(enable ? 1.0f : 0.4f);
+        mPkgSelectAllBtn.setAlpha(enable ? 1.0f : 0.4f);
+        mPkgUnselectAllBtn.setAlpha(enable ? 1.0f : 0.4f);
 
-        mPackageInfoList.clear();
-        mPackageInfoList.addAll(mNotificationPushManager.getPkgList());
-        mAppAdapter.notifyDataSetChanged();
+        // 重新拉取应用列表（常用 / 其他）
+        mFavoriteList.clear();
+        mFavoriteList.addAll(mNotificationPushManager.getFavoritePkgList());
+        mFavoriteAdapter.notifyDataSetChanged();
+
+        mOtherList.clear();
+        mOtherList.addAll(mNotificationPushManager.getOtherPkgList());
+        mOtherAdapter.notifyDataSetChanged();
     }
 
     private void updateNotificationTestConfigVisibility() {
@@ -212,41 +277,57 @@ public class NotificationPushConfigActivity extends AppCompatActivity implements
         }
     }
 
-    class AppInfoAdapter extends RecyclerView.Adapter<AppInfoHolder> {
+
+    class FavoriteFlowAdapter extends RecyclerView.Adapter<FavoriteFlowHolder> {
 
         public Context mContext;
         public ArrayList<PackageInfo> mPkgInfoList;
 
-        public AppInfoAdapter(Context context, ArrayList<PackageInfo> pkgInfoList) {
+        public FavoriteFlowAdapter(Context context, ArrayList<PackageInfo> pkgInfoList) {
             mContext = context;
             mPkgInfoList = pkgInfoList;
         }
 
+        @NonNull
         @Override
-        public AppInfoHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app_info, parent, false);
-            return new AppInfoHolder(view);
+        public FavoriteFlowHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_favorite_app_flow, parent, false);
+            return new FavoriteFlowHolder(view);
         }
 
         @Override
-        public void onBindViewHolder(AppInfoHolder holder, int position) {
+        public void onBindViewHolder(FavoriteFlowHolder holder, @SuppressLint("RecyclerView") int position) {
             PackageInfo packageInfo = mPkgInfoList.get(position);
             Drawable icon = packageInfo.applicationInfo.loadIcon(packageManager);
-
             Bitmap bitmap = BitmapUtil.drawableToBitmap(icon);
+
+            boolean allowed = mNotificationPushManager.isPkgAllowed(packageInfo.packageName);
             Glide.with(mContext).load(bitmap).into(holder.icon);
 
             holder.name.setText(packageInfo.applicationInfo.loadLabel(packageManager).toString());
-            holder.pkg.setText(packageInfo.packageName);
-            if (mNotificationPushManager.isPkgAllowed(packageInfo.packageName)) {
-                holder.allowed.setImageResource(R.drawable.baseline_check_24);
-            } else {
-                holder.allowed.setImageBitmap(null);
-            }
 
-            holder.allowed.setOnClickListener(new View.OnClickListener() {
+            // 点击整个格子：切换推送开关
+            holder.itemView.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    if (!mNotificationPushManager.isPushEnable()) return;
+                    if (mNotificationPushManager.isPkgAllowed(packageInfo.packageName)) {
+                        mNotificationPushManager.removePkgFromAllowed(packageInfo.packageName);
+                    } else {
+                        mNotificationPushManager.addPkgToAllowed(packageInfo.packageName);
+                    }
+                    notifyItemChanged(position);
+                }
+            });
+
+            // 右上角勾选圈：显示推送开关状态
+            holder.removeBtn.setImageResource(allowed
+                    ? R.drawable.bg_radio_checked
+                    : R.drawable.bg_radio_unchecked);
+            holder.removeBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!mNotificationPushManager.isPushEnable()) return;
                     if (mNotificationPushManager.isPkgAllowed(packageInfo.packageName)) {
                         mNotificationPushManager.removePkgFromAllowed(packageInfo.packageName);
                     } else {
@@ -263,18 +344,16 @@ public class NotificationPushConfigActivity extends AppCompatActivity implements
         }
     }
 
-    class AppInfoHolder extends RecyclerView.ViewHolder {
-        public TextView name;
-        public TextView pkg;
+    class FavoriteFlowHolder extends RecyclerView.ViewHolder {
         public ImageView icon;
-        public ImageView allowed;
+        public TextView name;
+        public ImageView removeBtn;
 
-        public AppInfoHolder(View itemView) {
+        public FavoriteFlowHolder(View itemView) {
             super(itemView);
-            name = (TextView) itemView.findViewById(R.id.tv_name);
-            pkg = (TextView) itemView.findViewById(R.id.tv_pkg);
             icon = (ImageView) itemView.findViewById(R.id.iv_icon);
-            allowed = (ImageView) itemView.findViewById(R.id.cb_allowed);
+            name = (TextView) itemView.findViewById(R.id.tv_name);
+            removeBtn = (ImageView) itemView.findViewById(R.id.btn_remove_favorite);
         }
     }
 

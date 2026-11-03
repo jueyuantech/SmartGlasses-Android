@@ -50,14 +50,14 @@
             android:layout_marginStart="5dp"
             android:layout_marginEnd="50dp"
             android:layout_toEndOf="@id/iv_receive_picture"
-            android:background="@android:color/transparent"
+            android:background="@drawable/chat_tv_receive"
             android:editable="false"
             android:paddingStart="10dp"
             android:paddingTop="3dp"
             android:paddingEnd="10dp"
             android:paddingBottom="10dp"
             android:text="hello"
-            android:textColor="#191919"
+            android:textColor="@color/title_color_dark"
             android:textIsSelectable="true"
             android:textSize="15sp" />
     </RelativeLayout>

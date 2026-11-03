@@ -23,6 +23,10 @@
     <string name="bt_state_connecting_init">Инициализация…</string>
     <string name="bt_state_connecting_sync">Синхронизация…</string>
 
+    <string name="how_to_connect_glasses">Не удаётся подключить?</string>
+    <string name="dialog_title_how_to_connect_glasses">Как подключить очки</string>
+    <string name="dialog_message_how_to_connect_glasses">• Возможно, очки находятся в футляре. Наденьте их и попробуйте подключить снова\n• Возможно, разрядился аккумулятор. Зарядите и попробуйте снова\n• Если подключение по-прежнему не удаётся, удалите устройство, выключите и снова включите Bluetooth на телефоне, затем подключите устройство заново</string>
+
     <string name="btn_search">Поиск</string>
     <string name="btn_searching">Поиск…</string>
 
@@ -56,6 +60,8 @@
     <string name="tips_stt_err_key_empty">Соединение с сервисом неудачно (4003), отправьте вопрос в раздел "Обратная связь"</string>
     <string name="tips_stt_err_key_parser">Соединение с сервисом неудачно (4004), отправьте вопрос в раздел "Обратная связь"</string>
     <string name="tips_stt_err_unknown">Неизвестная ошибка, попробуйте снова</string>
+    <string name="tips_device_screen_off_blocked">The glasses screen is off. Please wake it up before trying again.</string>
+    <string name="tips_device_guide_step_mismatch">Пожалуйста, сначала завершите руководство для начинающих на очках</string>
 
     <string name="tips_stt_err_loading">Загрузка сервиса… (%1$d/%2$d)</string>
 
@@ -124,6 +130,8 @@
     <string name="summery_touchpad">Управление очками через сенсорную область на дужке</string>
     <string name="title_idle_detection">Автосон в бездействии</string>
     <string name="summery_idle_detection">Автоматически переводит устройство в спящий режим при бездействии</string>
+    <string name="title_imu_double_tap">Двойное касание для экрана</string>
+    <string name="summery_imu_double_tap">Дважды нажмите на конец правой дужки, чтобы включить/выключить экран</string>
 
     <string name="title_font">Настойки шрифта</string>
     <string name="title_font_small">Маленький</string>
@@ -211,6 +219,16 @@
     <string name="prompter_removing_remote">Removing from device...</string>
     <string name="prompter_removed_remote">Removed from device: %1$s</string>
     <string name="prompter_remove_remote_failed">Не удалось удалить файл на устройстве</string>
+    <string name="prompter_btn_clear_remote">Память очков</string>
+    <string name="prompter_btn_delete">Удалить</string>
+    <string name="prompter_clear_remote_question">Все файлы подсказчика на очках будут удалены. Документы на телефоне сохранятся. Удалить?</string>
+    <string name="prompter_rom_usage_format">Память очков: занято %1$s / всего %2$s</string>
+    <string name="prompter_rom_usage_unavailable">Не удалось получить данные о памяти очков</string>
+    <string name="prompter_clear_remote_empty">На очках нет файлов подсказчика</string>
+    <string name="prompter_remote_files_size">Файлы подсказчика всего: %1$s</string>
+    <string name="prompter_clearing_remote">Очистка файлов на очках...</string>
+    <string name="prompter_clear_remote_success">Файлы подсказчика на очках удалены</string>
+    <string name="prompter_clear_remote_failed">Не удалось очистить файлы на очках</string>
     <string name="prompter_keep_editing_message">Save changes?</string>
     <string name="prompter_loading">Loading...</string>
     <string name="prompter_service_not_ready">Service not ready</string>
@@ -247,6 +265,7 @@
     <string name="prompter_mode_auto">Auto</string>
     <string name="prompter_mode_placeholder_tip">This area will show settings for the selected mode.</string>
     <string name="prompter_mode_auto_speed_title">Auto speed</string>
+    <string name="prompter_auto_speed_label">%1$d симв/мин</string>
     <string name="prompter_doc_running_label">Prompting</string>
 
     <string name="prompter_init_tip">Телепромптер - это полезный инструмент, который в режиме реального времени отображает текст для чтения во время презентаций, видео- или трансляций, помогая избежать ошибок и повторений, обеспечивая плавность и точность выступления.\nИмпортируйте текстовые файлы (TXT) с телефона, чтобы телепромптер отобразил заранее подготовленный текст, который вы можете читать, следуя за текстом на экране.</string>
@@ -357,7 +376,7 @@
     <string name="permission_dialog_stt_title">Разрешить доступ к микрофону</string>
     <string name="permission_dialog_stt_content">Дайте разрешение на доступ к микрофону, чтобы попробовать снова, это необходимо для распознавания речи.</string>
     <string name="permission_dialog_map_title">Пожалуйста, включите разрешение на местоположение</string>
-    <string name="permission_dialog_map_content">Используется для определения местоположения, навигации, погоды, голосовых сервисов и других функций.</string>
+    <string name="permission_dialog_map_content">Используется для определения местоположения, навигации, погоды, голосовых сервисов и других функций.\n\n1. Установите разрешение на определение местоположения на «Разрешать всегда»\n2. И включите «Точное местоположение»</string>
     <string name="permission_dialog_prompter_title">Пожалуйста, включите разрешение на доступ к файлам</string>
     <string name="permission_dialog_prompter_content">Доступ к файлам на телефоне для загрузки текстовых документов и настройки функций.</string>
     <string name="permission_dialog_reader_title">Пожалуйста, включите разрешение на доступ к файлам</string>
@@ -442,14 +461,42 @@
     <string name="title_app_settings_write_ble_name">BLE Name</string>
     <string name="title_app_settings_write_ble_mac">BLE Mac</string>
     <string name="title_app_settings_log">Журнал сеансов</string>
+    <string name="title_app_settings_log_manager">Управление журналами</string>
     <string name="title_app_settings_azure">Azure Test</string>
     <string name="title_app_settings_ota">OTA</string>
+
+    <string name="log_manager_state_recording">\u25CF Запись</string>
+    <string name="log_manager_state_stopped">\u25CB Остановлено</string>
+    <string name="title_log_manager">Управление журналами</string>
+    <string name="btn_start_log">Начать</string>
+    <string name="btn_stop_log">Остановить</string>
+    <string name="btn_clear_log">Очистить</string>
+    <string name="btn_share_selected">Поделиться выбранными(%1$d)</string>
+    <string name="log_manager_empty">Журналов пока нет</string>
+    <string name="log_manager_toast_already_recording">Запись уже выполняется</string>
+    <string name="log_manager_toast_started">Запись журналов начата</string>
+    <string name="log_manager_toast_stopped">Запись журналов остановлена</string>
+    <string name="log_manager_toast_cleared">Все журналы очищены</string>
+    <string name="log_manager_toast_no_selection">Пожалуйста, выберите хотя бы один сеанс для публикации</string>
+    <string name="log_manager_dialog_clear_title">Очистить все журналы?</string>
+    <string name="log_manager_dialog_clear_message">Это действие нельзя отменить. Вы уверены, что хотите очистить все сеансы журналов?</string>
+    <string name="log_manager_session_status_recording">Запись</string>
+    <string name="log_manager_session_status_stopped">Остановлено</string>
+    <string name="log_manager_session_status_crashed">Сбой</string>
+    <string name="log_manager_session_status_anr">ANR</string>
+    <string name="log_manager_session_status_killed">Процесс убит</string>
+    <string name="log_manager_readme_title">========== Экспорт журналов SmartGlasses ==========</string>
+    <string name="log_manager_readme_generated_at">Экспортировано: %1$s</string>
+    <string name="log_manager_readme_sessions">Включено сеансов: %1$d</string>
+    <string name="log_manager_toast_share_preparing">Подготовка файла для обмена…</string>
+    <string name="log_manager_toast_share_failed">Не удалось поделиться, попробуйте еще раз</string>
 
     <string name="ota_check_updates">Проверить обновления</string>
     <string name="ota_start_upgrade">Начать обновление</string>
     <string name="ota_upgrading">Обновление…</string>
     <string name="ota_start_download">Начать скачивание</string>
     <string name="ota_downloading">Скачивание…</string>
+    <string name="ota_progress_downloading_format">Загрузка обновления… %1$d%%</string>
     <string name="ota_found_new">Обнаружена новая версия</string>
     <string name="ota_btn_new">Обновить</string>
     <string name="ota_ignore">Игнорировать</string>
@@ -610,6 +657,8 @@
     <string name="ota_dialog_scan_case_title">Поиск кейса</string>
     <string name="ota_dialog_rescan">Найти снова</string>
     <string name="ota_dialog_connect">Подключить</string>
+    <string name="ota_dialog_scanning_hint">Поиск...</string>
+    <string name="ota_dialog_no_case_found">Устройство не найдено</string>
     <string name="ota_dialog_reselect_case_title">Выбрать кейс снова</string>
     <string name="ota_dialog_reselect_case_message">Отключит текущий кейс и выполнит поиск снова. После перевыбора потребуется повторная загрузка пакета обновления.</string>
     <string name="ota_dialog_reselect_case_positive">Перевыбрать</string>
@@ -656,4 +705,17 @@
     <string name="ota_progress_case_connect_failed_format">Подключение к кейсу не удалось: %1$s\nПерезапустите обновление и выберите кейс снова.</string>
     <string name="ota_progress_case_info_read_failed_format">Чтение информации кейса не удалось: %1$s\nПерезапустите обновление и выберите кейс снова.</string>
     <string name="ota_progress_local_upgrade">Локальное обновление</string>
+    <string name="ota_progress_keep_hint">Во время обновления не покидайте эту страницу и не выключайте экран.</string>
+
+    <string name="permission_guide_title">Включите разрешения для плавного подключения</string>
+    <string name="permission_guide_subtitle">Пожалуйста, включите следующие разрешения во время выполнения, иначе стабильность подключения может пострадать или очки не будут работать корректно</string>
+    <string name="permission_guide_item_notification">Разрешить уведомления</string>
+    <string name="permission_guide_item_background">Разрешить работу в фоновом режиме</string>
+    <string name="permission_guide_item_notification_access">Доступ к уведомлениям</string>
+    <string name="permission_guide_item_location">Разрешение на местоположение</string>
+    <string name="permission_guide_btn_granted">Включено</string>
+    <string name="permission_guide_btn_enable">Включить</string>
+
+    <string name="tips_navi_load_failed_format">Не удалось загрузить навигацию: %1$s</string>
+    <string name="tips_navi_load_starting">Загрузка навигации…</string>
 </resources>

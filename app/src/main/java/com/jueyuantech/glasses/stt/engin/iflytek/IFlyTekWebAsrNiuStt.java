@@ -1,16 +1,13 @@
 package com.jueyuantech.glasses.stt.engin.iflytek;
 
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSCRIBE;
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSLATE;
-
+import android.content.Context;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import com.jueyuantech.glasses.bean.LanguageTag;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
 import com.jueyuantech.glasses.stt.engin.SttEngine;
 import com.jueyuantech.glasses.util.LogUtil;
 
@@ -164,51 +161,30 @@ public class IFlyTekWebAsrNiuStt extends SttEngine {
         }
     }
 
-    public IFlyTekWebAsrNiuStt(String func) {
-        isTrans = STT_FUNC_TRANSLATE.equals(func);
+    public IFlyTekWebAsrNiuStt(Context context, @NonNull ProcessorRuntimeConfig config) {
+        String processorId = config.getProcessorId();
+        isTrans = processorId.contains("translate");
 
         if (isTrans) {
-            LanguageTag translateSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSLATE
-            );
-            if (null != translateSource) {
-                translateSourceKey = translateSource.getTag();
-                setSourceLanguageHint(translateSource.getTitle());
+            translateSourceKey = config.getSourceVendorTag();
+            transcribeSourceKey = convertTranslateTagToTranscribeTag(translateSourceKey);
 
-                transcribeSourceKey = convertTranslateTagToTranscribeTag(translateSourceKey);
-                
-                // 特殊处理繁体中文
-                if ("cht".equals(translateSourceKey)) {
-                    rlang = true;
-                }
-
-                LanguageTag translateTarget = SttConfigManager.getInstance().getTargetLanTag(
-                        SttConfigManager.getInstance().getEngine(),
-                        STT_FUNC_TRANSLATE,
-                        translateSource.getTag()
-                );
-                if (null != translateTarget) {
-                    translateTargetKey = translateTarget.getTag();
-                    setTargetLanguageHint(translateTarget.getTitle());
-                }
+            // 特殊处理繁体中文
+            if ("cht".equals(translateSourceKey)) {
+                rlang = true;
             }
+            translateTargetKey = config.getTargetVendorTag();
         } else {
-            LanguageTag transcribeSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSCRIBE
-            );
-            if (null != transcribeSource) {
-                transcribeSourceKey = transcribeSource.getTag();
-                setSourceLanguageHint(transcribeSource.getTitle());
-                
-                // 如果转写源语言是zh_tw，引擎不支持，使用zh_cn
-                if ("zh_tw".equals(transcribeSourceKey)) {
-                    transcribeSourceKey = "zh_cn";
-                    rlang = true;
-                }
+            transcribeSourceKey = config.getSourceVendorTag();
+
+            // 如果转写源语言是zh_tw，引擎不支持，使用zh_cn
+            if ("zh_tw".equals(transcribeSourceKey)) {
+                transcribeSourceKey = "zh_cn";
+                rlang = true;
             }
         }
+
+        applyLanguageHintsFromConfig(context, config);
     }
 
     @Override

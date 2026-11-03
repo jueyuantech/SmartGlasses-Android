@@ -66,6 +66,7 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
     private View mTouchpadRl;
     private View mKeywordSpottingRl;
     private View mIdleDetectionRl;
+    private View mImuDoubleTapRl;
 
     private TextView mBrightnessTv;
     private LinearLayout mBrightnessDebugContainer;
@@ -88,6 +89,7 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
     private SwitchCompat mKeywordSpottingEnabledSwitchBtn;
     private SwitchCompat mTouchpadEnabledSwitchBtn;
     private SwitchCompat mIdleDetectionEnabledSwitchBtn;
+    private SwitchCompat mImuDoubleTapEnabledSwitchBtn;
     private RelativeLayout mHeadGestureRl;
     private RelativeLayout mLanguageRl, mAutoSleepRl, mAutoPoweroffRl;
     private TextView mLanguageTv, mAutoSleepTv, mAutoPoweroffTv;
@@ -178,6 +180,7 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
         mTouchpadRl = findViewById(R.id.rl_container_touchpad);
         mKeywordSpottingRl = findViewById(R.id.rl_container_keyword_spotting);
         mIdleDetectionRl = findViewById(R.id.rl_container_idle_detection);
+        mImuDoubleTapRl = findViewById(R.id.rl_container_imu_double_tap);
 
         mLanguageRl = findViewById(R.id.rl_container_language);
         mLanguageRl.setOnClickListener(this);
@@ -339,6 +342,17 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
             }
         });
 
+        mImuDoubleTapEnabledSwitchBtn = findViewById(R.id.switch_imu_double_tap_enabled);
+        mImuDoubleTapEnabledSwitchBtn.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (isApplyingSystemConfigToUi) {
+                    return;
+                }
+                setImuDoubleTapEnabled(isChecked);
+            }
+        });
+
         applyFeatureVisibility();
     }
 
@@ -489,7 +503,12 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
             dialog.dismiss();
         });
         builder.setNegativeButton(android.R.string.cancel, null);
-        builder.show();
+        AlertDialog dialog = builder.show();
+        if (dialog.getWindow() != null) {
+            WindowManager.LayoutParams lp = dialog.getWindow().getAttributes();
+            lp.width = getWindowManager().getDefaultDisplay().getWidth() / 10 * 8;
+            dialog.getWindow().setAttributes(lp);
+        }
     }
 
     private void refreshLanguageTitle(String lanKey) {
@@ -560,6 +579,9 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
             }
             mTouchpadEnabledSwitchBtn.setEnabled(true);
             mIdleDetectionEnabledSwitchBtn.setEnabled(true);
+            if (mImuDoubleTapEnabledSwitchBtn != null) {
+                mImuDoubleTapEnabledSwitchBtn.setEnabled(true);
+            }
             mMenuRl.setEnabled(true);
             if (mFactoryResetRl != null) {
                 mFactoryResetRl.setEnabled(true);
@@ -583,6 +605,9 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
             }
             mTouchpadEnabledSwitchBtn.setEnabled(false);
             mIdleDetectionEnabledSwitchBtn.setEnabled(false);
+            if (mImuDoubleTapEnabledSwitchBtn != null) {
+                mImuDoubleTapEnabledSwitchBtn.setEnabled(false);
+            }
             mMenuRl.setEnabled(false);
             if (mFactoryResetRl != null) {
                 mFactoryResetRl.setEnabled(false);
@@ -720,6 +745,12 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
 
                     if (null != systemConfig.getIdleDetectionEnabled()) {
                         mIdleDetectionEnabledSwitchBtn.setChecked(1 == systemConfig.getIdleDetectionEnabled());
+                    }
+
+                    if (null != systemConfig.getImuDoubleTapEnabled()) {
+                        if (mImuDoubleTapEnabledSwitchBtn != null) {
+                            mImuDoubleTapEnabledSwitchBtn.setChecked(1 == systemConfig.getImuDoubleTapEnabled());
+                        }
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -907,6 +938,11 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
 
     private void setIdleDetectionEnabled(boolean isChecked) {
         DeviceManager.getInstance().requestSetIdleDetectionEnabled(isChecked ? VNConstant.EnableState.ENABLED : VNConstant.EnableState.DISABLED, null);
+        requestGetSystemConfig(SYSTEM_CONFIG_REFRESH_DEBOUNCE_MS);
+    }
+
+    private void setImuDoubleTapEnabled(boolean isChecked) {
+        DeviceManager.getInstance().requestSetImuDoubleTapEnabled(isChecked ? VNConstant.EnableState.ENABLED : VNConstant.EnableState.DISABLED, null);
         requestGetSystemConfig(SYSTEM_CONFIG_REFRESH_DEBOUNCE_MS);
     }
 
@@ -1273,6 +1309,7 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
     private static final String FEATURE_HEAD_GESTURE = "head_gesture";
     private static final String FEATURE_KEYWORD_SPOTTING = "keyword_spotting";
     private static final String FEATURE_IDLE_DETECTION = "idle_detection";
+    private static final String FEATURE_IMU_DOUBLE_TAP = "imu_double_tap";
     private static final String FEATURE_AUTO_SLEEP = "auto_sleep";
     private static final String FEATURE_AUTO_POWEROFF = "auto_poweroff";
     private static final String FEATURE_DISPLAY_DISTANCE = "display_distance";
@@ -1299,6 +1336,8 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
             FEATURE_TOUCHPAD,
             FEATURE_HEAD_GESTURE,
             FEATURE_KEYWORD_SPOTTING,
+            FEATURE_IDLE_DETECTION,
+            FEATURE_IMU_DOUBLE_TAP,
             FEATURE_AUTO_SLEEP,
             FEATURE_DISPLAY_DISTANCE,
             FEATURE_WEAR_DETECTION,
@@ -1318,7 +1357,8 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
         setVisible(mHeadGestureRl, TestModeGate.isEnabled() && allowed.contains(FEATURE_HEAD_GESTURE));
         setVisible(mBrightnessDebugContainer, TestModeGate.isEnabled() && allowed.contains(FEATURE_BRIGHTNESS));
         setVisible(mKeywordSpottingRl, allowed.contains(FEATURE_KEYWORD_SPOTTING));
-        setVisible(mIdleDetectionRl, allowed.contains(FEATURE_IDLE_DETECTION));
+        setVisible(mIdleDetectionRl, TestModeGate.isEnabled() && allowed.contains(FEATURE_IDLE_DETECTION));
+        setVisible(mImuDoubleTapRl, TestModeGate.isEnabled() && allowed.contains(FEATURE_IMU_DOUBLE_TAP));
         setVisible(mAutoSleepRl, allowed.contains(FEATURE_AUTO_SLEEP));
         setVisible(mAutoPoweroffRl, allowed.contains(FEATURE_AUTO_POWEROFF));
 

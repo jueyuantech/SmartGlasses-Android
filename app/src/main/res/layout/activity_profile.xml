@@ -160,7 +160,7 @@
                         android:layout_centerVertical="true"
                         android:layout_marginEnd="5dp"
                         android:padding="10dp"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
                 </RelativeLayout>
 
                 <RelativeLayout
@@ -187,7 +187,7 @@
                         android:layout_centerVertical="true"
                         android:layout_marginEnd="5dp"
                         android:padding="10dp"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
 
                     <View
                         android:id="@+id/view_devices_update_dot"
@@ -224,7 +224,7 @@
                         android:layout_centerVertical="true"
                         android:layout_marginEnd="5dp"
                         android:padding="10dp"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
                 </RelativeLayout>
 
                 <RelativeLayout
@@ -251,7 +251,45 @@
                         android:layout_centerVertical="true"
                         android:layout_marginEnd="5dp"
                         android:padding="10dp"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
+                </RelativeLayout>
+
+                <RelativeLayout
+                    android:id="@+id/rl_container_night_mode"
+                    android:layout_width="match_parent"
+                    android:layout_height="60dp"
+                    android:background="@drawable/ripple_effect"
+                    android:clickable="true"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="10dp"
+                        android:text="@string/title_app_settings_night_mode"
+                        android:textAppearance="@style/TextAppearance.AppCompat.Large"
+                        android:textSize="18dp" />
+
+                    <ImageView
+                        android:id="@+id/iv_go_night_mode"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:layout_marginEnd="5dp"
+                        android:padding="10dp"
+                        android:src="@drawable/baseline_arrow_forward_24" />
+
+                    <TextView
+                        android:id="@+id/tv_night_mode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:layout_marginEnd="5dp"
+                        android:layout_toStartOf="@id/iv_go_night_mode"
+                        android:textColor="@color/venus_green"
+                        android:textSize="18dp" />
                 </RelativeLayout>
 
                 <RelativeLayout
@@ -278,7 +316,7 @@
                         android:layout_centerVertical="true"
                         android:layout_marginEnd="5dp"
                         android:padding="10dp"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
                 </RelativeLayout>
 
                 <RelativeLayout
@@ -305,7 +343,7 @@
                         android:layout_centerVertical="true"
                         android:layout_marginEnd="5dp"
                         android:padding="10dp"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
                 </RelativeLayout>
 
                 <RelativeLayout
@@ -332,7 +370,7 @@
                         android:layout_centerVertical="true"
                         android:layout_marginEnd="5dp"
                         android:padding="10dp"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
                 </RelativeLayout>
             </LinearLayout>
         </RelativeLayout>

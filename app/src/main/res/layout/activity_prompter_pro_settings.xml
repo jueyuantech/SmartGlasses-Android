@@ -56,9 +56,10 @@
         <ScrollView
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:layout_above="@+id/btn_clear_remote_prompter"
             android:layout_marginHorizontal="15dp"
             android:layout_marginTop="15dp"
-            android:layout_marginBottom="15dp"
+            android:layout_marginBottom="10dp"
             android:background="@drawable/bg_body"
             android:padding="14dp">
 
@@ -86,7 +87,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:max="2" />
+                        android:max="4" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -112,8 +113,22 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:gravity="end"
+                            android:gravity="center"
                             android:text="@string/title_font_large" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:text="@string/title_font_larger" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="end"
+                            android:text="@string/title_font_largest" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -178,7 +193,7 @@
                 <FrameLayout
                     android:id="@+id/fl_mode_settings"
                     android:layout_width="match_parent"
-                    android:layout_height="240dp"
+                    android:layout_height="wrap_content"
                     android:background="@drawable/bg_et_input"
                     android:padding="12dp">
 
@@ -214,6 +229,8 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:gravity="center"
+                                android:singleLine="true"
+                                android:textSize="11sp"
                                 android:text="4s" />
 
                             <TextView
@@ -222,6 +239,8 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:gravity="center"
+                                android:singleLine="true"
+                                android:textSize="11sp"
                                 android:text="5s" />
 
                             <TextView
@@ -230,6 +249,8 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:gravity="center"
+                                android:singleLine="true"
+                                android:textSize="11sp"
                                 android:text="6s" />
 
                             <TextView
@@ -238,6 +259,8 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:gravity="center"
+                                android:singleLine="true"
+                                android:textSize="11sp"
                                 android:text="7s" />
 
                             <TextView
@@ -246,7 +269,235 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:gravity="center"
+                                android:singleLine="true"
+                                android:textSize="11sp"
                                 android:text="8s" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/ll_mode_follow_settings"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/prompter_follow_highlight_lines_title"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/rg_follow_highlight_lines"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <RadioButton
+                                android:id="@+id/rb_follow_lines_1"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_btn_bind"
+                                android:button="@null"
+                                android:gravity="center"
+                                android:paddingVertical="10dp"
+                                android:text="@string/prompter_follow_highlight_lines_1" />
+
+                            <RadioButton
+                                android:id="@+id/rb_follow_lines_2"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_btn_bind"
+                                android:button="@null"
+                                android:gravity="center"
+                                android:paddingVertical="10dp"
+                                android:text="@string/prompter_follow_highlight_lines_2" />
+
+                            <RadioButton
+                                android:id="@+id/rb_follow_lines_3"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_btn_bind"
+                                android:button="@null"
+                                android:gravity="center"
+                                android:paddingVertical="10dp"
+                                android:text="@string/prompter_follow_highlight_lines_3" />
+                        </RadioGroup>
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="@string/prompter_follow_highlight_position_title"
+                            android:textStyle="bold" />
+
+                        <RadioGroup
+                            android:id="@+id/rg_follow_highlight_position"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <RadioButton
+                                android:id="@+id/rb_follow_position_top"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_btn_bind"
+                                android:button="@null"
+                                android:gravity="center"
+                                android:paddingVertical="10dp"
+                                android:text="@string/prompter_follow_highlight_position_top" />
+
+                            <RadioButton
+                                android:id="@+id/rb_follow_position_center"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_btn_bind"
+                                android:button="@null"
+                                android:gravity="center"
+                                android:paddingVertical="10dp"
+                                android:text="@string/prompter_follow_highlight_position_center" />
+
+                            <RadioButton
+                                android:id="@+id/rb_follow_position_bottom"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_btn_bind"
+                                android:button="@null"
+                                android:gravity="center"
+                                android:paddingVertical="10dp"
+                                android:text="@string/prompter_follow_highlight_position_bottom" />
+                        </RadioGroup>
+
+                        <LinearLayout
+                            android:id="@+id/ll_follow_align_window_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="24dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/prompter_follow_align_window_title"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="@string/prompter_follow_align_back_title" />
+
+                            <SeekBar
+                                android:id="@+id/sb_follow_align_back"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:max="2" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_back_0"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="start"
+                                    android:text="@string/prompter_follow_align_back_0_label" />
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_back_50"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="@string/prompter_follow_align_back_50_label" />
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_back_100"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="end"
+                                    android:text="@string/prompter_follow_align_back_100_label" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:text="@string/prompter_follow_align_fwd_title" />
+
+                            <SeekBar
+                                android:id="@+id/sb_follow_align_fwd"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:max="4" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_fwd_50"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="start"
+                                    android:text="@string/prompter_follow_align_fwd_50_label" />
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_fwd_100"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="@string/prompter_follow_align_fwd_100_label" />
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_fwd_150"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="@string/prompter_follow_align_fwd_150_label" />
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_fwd_200"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text="@string/prompter_follow_align_fwd_200_label" />
+
+                                <TextView
+                                    android:id="@+id/tv_follow_align_fwd_250"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="end"
+                                    android:text="@string/prompter_follow_align_fwd_250_label" />
+                            </LinearLayout>
                         </LinearLayout>
                     </LinearLayout>
 
@@ -259,5 +510,18 @@
                 </FrameLayout>
             </LinearLayout>
         </ScrollView>
+
+        <Button
+            android:id="@+id/btn_clear_remote_prompter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentBottom="true"
+            android:layout_marginHorizontal="15dp"
+            android:layout_marginBottom="15dp"
+            android:background="@drawable/bg_btn_normal"
+            android:text="@string/prompter_btn_clear_remote"
+            android:textAppearance="@style/TextAppearance.AppCompat.Medium"
+            android:textColor="@color/white"
+            android:textStyle="bold" />
     </RelativeLayout>
 </RelativeLayout>

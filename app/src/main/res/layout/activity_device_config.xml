@@ -293,7 +293,7 @@
                         android:layout_centerVertical="true"
                         android:padding="3dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
 
                     <TextView
                         android:id="@+id/tv_display_distance_level"
@@ -567,6 +567,43 @@
                 </RelativeLayout>
 
                 <RelativeLayout
+                    android:id="@+id/rl_container_imu_double_tap"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="@dimen/device_setting_item_padding_horizontal"
+                    android:paddingVertical="@dimen/device_setting_item_padding_vertical"
+                    android:visibility="gone">
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switch_imu_double_tap_enabled"
+                        android:layout_width="45dp"
+                        android:layout_height="wrap_content"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="15dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_toStartOf="@id/switch_imu_double_tap_enabled"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/title_imu_double_tap"
+                            android:textAppearance="@style/TextAppearance.AppCompat.Medium"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/summery_imu_double_tap"
+                            android:textAppearance="@style/TextAppearance.AppCompat.Small" />
+                    </LinearLayout>
+                </RelativeLayout>
+
+                <RelativeLayout
                     android:id="@+id/rl_container_auto_sleep"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -670,7 +707,7 @@
                         android:layout_centerVertical="true"
                         android:padding="3dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
 
                     <TextView
                         android:id="@+id/tv_menu"
@@ -736,7 +773,7 @@
                         android:layout_marginStart="15dp"
                         android:padding="3dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
                 </RelativeLayout>
             </LinearLayout>
 
@@ -779,7 +816,7 @@
                         android:layout_marginStart="15dp"
                         android:padding="3dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
 
                     <TextView
                         android:id="@+id/tv_remote_audio_test"
@@ -818,7 +855,7 @@
                         android:layout_marginStart="15dp"
                         android:padding="3dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
 
                     <TextView
                         android:id="@+id/tv_fusion_test"
@@ -858,7 +895,7 @@
                         android:layout_marginStart="15dp"
                         android:padding="3dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/baseline_arrow_forward_ios_24" />
+                        android:src="@drawable/baseline_arrow_forward_24" />
 
                     <TextView
                         android:id="@+id/tv_prompter_legacy"

@@ -151,6 +151,8 @@ public class MinutesDetailActivity extends AppCompatActivity implements View.OnC
             return;
         }
         sessionNameTv.setText(record.getTitle());
+        sessionNameTv.setTextColor(ContextCompat.getColor(this, R.color.title_color_dark));
+        sessionInfoTv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         sessionInfoTv.setText(getString(
                 R.string.minutes_info_format,
                 Utils.getTimeStr(record.getStartTime()),
@@ -164,8 +166,8 @@ public class MinutesDetailActivity extends AppCompatActivity implements View.OnC
         summaryTabTv.setSelected(!transcribeSelected);
         transcribeTabTv.setBackgroundResource(transcribeSelected ? R.drawable.bg_home_primary_action : R.drawable.bg_btn_func_switch);
         summaryTabTv.setBackgroundResource(transcribeSelected ? R.drawable.bg_btn_func_switch : R.drawable.bg_home_primary_action);
-        transcribeTabTv.setTextColor(ContextCompat.getColor(this, transcribeSelected ? android.R.color.white : android.R.color.black));
-        summaryTabTv.setTextColor(ContextCompat.getColor(this, transcribeSelected ? android.R.color.black : android.R.color.white));
+        transcribeTabTv.setTextColor(ContextCompat.getColor(this, transcribeSelected ? android.R.color.white : R.color.title_color_dark));
+        summaryTabTv.setTextColor(ContextCompat.getColor(this, transcribeSelected ? R.color.title_color_dark : android.R.color.white));
 
         if (record == null) {
             contentTv.setText("");
@@ -176,10 +178,12 @@ public class MinutesDetailActivity extends AppCompatActivity implements View.OnC
         if (currentTab == TAB_TRANSCRIBE) {
             if (record.getTranscribeText() == null || record.getTranscribeText().isEmpty()) {
                 contentTv.setText(R.string.minutes_transcribe_placeholder);
+                contentTv.setTextColor(ContextCompat.getColor(this, R.color.title_color_dark));
                 actionTv.setText(R.string.minutes_action_transcribe);
                 actionTv.setVisibility(View.VISIBLE);
             } else {
                 contentTv.setText(record.getTranscribeText());
+                contentTv.setTextColor(ContextCompat.getColor(this, R.color.title_color_dark));
                 actionTv.setVisibility(View.GONE);
             }
             return;
@@ -187,10 +191,12 @@ public class MinutesDetailActivity extends AppCompatActivity implements View.OnC
 
         if (record.getSummaryText() == null || record.getSummaryText().isEmpty()) {
             contentTv.setText(R.string.minutes_summary_placeholder);
+                contentTv.setTextColor(ContextCompat.getColor(this, R.color.title_color_dark));
             actionTv.setText(R.string.minutes_action_summary);
             actionTv.setVisibility(View.VISIBLE);
         } else {
             contentTv.setText(record.getSummaryText());
+                contentTv.setTextColor(ContextCompat.getColor(this, R.color.title_color_dark));
             actionTv.setVisibility(View.GONE);
         }
     }
@@ -402,7 +408,9 @@ public class MinutesDetailActivity extends AppCompatActivity implements View.OnC
         long totalDurationMs = bytesToDurationMs(audioFileBytes);
         long currentDurationMs = bytesToDurationMs(playbackOffsetBytes);
         playbackCurrentTimeTv.setText(formatPlaybackDuration(currentDurationMs));
+        playbackCurrentTimeTv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         playbackTotalDurationTv.setText(formatPlaybackDuration(totalDurationMs));
+        playbackTotalDurationTv.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
         if (audioFileBytes <= 0L) {
             playbackProgressBar.setProgress(0);
         } else {

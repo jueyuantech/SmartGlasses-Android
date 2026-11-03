@@ -8,6 +8,7 @@ import android.content.Intent;
 import androidx.annotation.NonNull;
 
 import com.jueyuantech.glasses.common.Constants;
+import com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.MmkvUtil;
 
@@ -41,6 +42,7 @@ public final class SttSceneController {
                              @NonNull String ownerId,
                              @NonNull String func,
                              @NonNull String mode) {
+        SpeechSelectionStore.ensureProcessorInitialized(context, ownerId);
         Intent intent = new Intent(context, SttSceneService.class);
         intent.setAction(SttSceneService.ACTION_START);
         intent.putExtra(SttSceneService.EXTRA_OWNER_ID, ownerId);
@@ -59,6 +61,15 @@ public final class SttSceneController {
     public static void resume(@NonNull Context context) {
         Intent intent = new Intent(context, SttSceneService.class);
         intent.setAction(SttSceneService.ACTION_RESUME);
+        context.startService(intent);
+    }
+
+    public static void reapplyDeviceConfig(@NonNull Context context) {
+        if (!isRunning()) {
+            return;
+        }
+        Intent intent = new Intent(context, SttSceneService.class);
+        intent.setAction(SttSceneService.ACTION_REAPPLY_DEVICE_CONFIG);
         context.startService(intent);
     }
 

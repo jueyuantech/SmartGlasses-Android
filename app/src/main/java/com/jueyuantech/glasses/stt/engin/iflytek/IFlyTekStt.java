@@ -1,7 +1,6 @@
 package com.jueyuantech.glasses.stt.engin.iflytek;
 
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSCRIBE;
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSLATE;
+import android.content.Context;
 
 import androidx.annotation.NonNull;
 
@@ -9,8 +8,7 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.google.gson.Gson;
-import com.jueyuantech.glasses.bean.LanguageTag;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
 import com.jueyuantech.glasses.stt.engin.SttEngine;
 import com.jueyuantech.glasses.util.EncryptUtil;
 import com.jueyuantech.glasses.util.LogUtil;
@@ -43,21 +41,15 @@ public class IFlyTekStt extends SttEngine {
     private long mSegmentId = 0;
     private boolean mSegmentEnd = true;
 
-    public IFlyTekStt(String func) {
-        isTrans = STT_FUNC_TRANSLATE.equals(func);
+    public IFlyTekStt(Context context, @NonNull ProcessorRuntimeConfig config) {
+        String processorId = config.getProcessorId();
+        isTrans = processorId.contains("translate");
 
-        if (isTrans) {
-
-        } else {
-            LanguageTag transcribeSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSCRIBE
-            );
-            if (null != transcribeSource) {
-                transcribeSourceKey = transcribeSource.getTag();
-                setSourceLanguageHint(transcribeSource.getTitle());
-            }
+        if (!isTrans) {
+            transcribeSourceKey = config.getSourceVendorTag();
         }
+
+        applyLanguageHintsFromConfig(context, config);
     }
 
     @Override

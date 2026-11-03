@@ -48,6 +48,12 @@ interface IDeviceManagerImpl {
         void onKeywordSpotting();
 
         void onSttRequest();
+
+        /**
+         * H6 磁吸配件（耳机等）插拔被动上报。默认空实现以兼容 H3。
+         */
+        default void onAttachmentStateChanged(int attachmentSide, int attachmentType) {
+        }
     }
 
     void activate();
@@ -116,6 +122,10 @@ interface IDeviceManagerImpl {
 
     void setDisplayPopupDepth(int depth, VNCommonCallBack<Void> callback);
 
+    void setDisplayPosition(int position, VNCommonCallBack<Void> callback);
+
+    void getDisplayPosition(VNCommonCallBack<Integer> callback);
+
     void setHeadGestureConfig(HeadGestureConfig config, VNCommonCallBack<Void> callback);
 
     void setKeywordSpottingEnabled(int enabled, VNCommonCallBack<Void> callback);
@@ -136,6 +146,8 @@ interface IDeviceManagerImpl {
 
     void updateAssistantSttInfo(VNSttInfo sttInfo, VNCommonCallBack<Void> callback);
 
+    void setScreenOnScope(int scope, VNCommonCallBack<Void> callback);
+
     void sendKeepAlive();
 
     void sendTouchEvent(int event);
@@ -153,6 +165,10 @@ interface IDeviceManagerImpl {
     void setIdleDetectionEnabled(int enabled, VNCommonCallBack<Void> callback);
 
     void setNotificationEnabled(int enabled, VNCommonCallBack<Void> callback);
+
+    void getImuDoubleTapEnabled(VNCommonCallBack<Integer> callback);
+
+    void setImuDoubleTapEnabled(int enabled, VNCommonCallBack<Void> callback);
 
     void getHomeMenuConfig(VNCommonCallBack<VNHomeMenuConfig> callback);
 

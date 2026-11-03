@@ -5,15 +5,8 @@ import static com.jueyuantech.glasses.common.Constants.AUDIO_INPUT_PHONE;
 import static com.jueyuantech.glasses.common.Constants.AUDIO_INPUT_SCO;
 import static com.jueyuantech.glasses.common.Constants.AUDIO_RECORD_DEFAULT;
 import static com.jueyuantech.glasses.common.Constants.AUDIO_RECORD_ENABLED;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_AISPEECH;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_AZURE;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_AZURE_SWEDENCENTRAL;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_AZURE_WESTUS;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_IFLYTEK;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_IFLYTEK_WEB_ASR;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_IFLYTEK_WEB_IAT_MUL;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_IFLYTEK_WEB_NIU_ASR;
-import static com.jueyuantech.glasses.common.Constants.STT_ENGINE_MOCK;
+import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSCRIBE;
+import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSLATE;
 import static com.jueyuantech.glasses.common.Constants.MMKV_AUDIO_INPUT_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_AUDIO_RECORD_KEY;
 import static com.jueyuantech.glasses.stt.engin.SttEngine.STT_MSG_TYPE_REC;
@@ -43,11 +36,15 @@ import android.os.Message;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 
 import com.google.gson.Gson;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.device.DeviceManager;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
+import com.jueyuantech.glasses.scene.speech.config.SpeechConfigFacade;
+import com.jueyuantech.glasses.scene.sttcore.SttSceneValues;
 import com.jueyuantech.glasses.stt.engin.SttEngine;
 import com.jueyuantech.glasses.stt.engin.aispeech.AiSpeechStt;
 import com.jueyuantech.glasses.stt.engin.azure.AzureStt;
@@ -122,6 +119,9 @@ public class SttCore {
     private static final int CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_DEFAULT;
     private static final int AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT;
 
+    @Nullable
+    private static ProcessorRuntimeConfig sRunningConfig;
+
     private String mSttFunc;
     private SttEngine mSttEngine;
     private int mAudioInput = AUDIO_INPUT_DEFAULT;
@@ -134,6 +134,11 @@ public class SttCore {
 
     private long lastSegmentId = 0;
     private boolean isSilence = false;
+
+    @Nullable
+    public static ProcessorRuntimeConfig getRunningConfig() {
+        return sRunningConfig;
+    }
 
     private static final int SILENCE_TIMEOUT = 1000 * 2;
     private static final int MSG_SILENCE = 1;
@@ -206,7 +211,9 @@ public class SttCore {
         }
 
         mHandler.sendEmptyMessage(MSG_RESET_RETRY_COUNT);
-        initConfig(func);
+        String ownerId = STT_FUNC_TRANSLATE.equals(func) ? SttSceneValues.OWNER_TRANSLATE : SttSceneValues.OWNER_TRANSCRIBE;
+        String processorId = com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore.getCurrentProcessorId(ownerId);
+        init(mContext, processorId);
         startWorkInner();
     }
 
@@ -225,41 +232,62 @@ public class SttCore {
         }
     }
 
-    private void initConfig(String sttFunc) {
-        mSttFunc = sttFunc;
-
-        String sttEngine = SttConfigManager.getInstance().getEngine();
-        if (STT_ENGINE_AZURE.equals(sttEngine)) {
-            mSttEngine = new AzureStt(mContext, sttFunc);
-        } else if (STT_ENGINE_AZURE_WESTUS.equals(sttEngine)) {
-            mSttEngine = new AzureWestUSStt(mContext, sttFunc);
-        } else if (STT_ENGINE_AZURE_SWEDENCENTRAL.equals(sttEngine)) {
-            mSttEngine = new AzureSwedenCentralStt(mContext, sttFunc);
-        } else if (STT_ENGINE_AISPEECH.equals(sttEngine)) {
-            mSttEngine = new AiSpeechStt(sttFunc);
-        } else if (STT_ENGINE_IFLYTEK.equals(sttEngine)) {
-            mSttEngine = new IFlyTekStt(sttFunc);
-        } else if (STT_ENGINE_IFLYTEK_WEB_ASR.equals(sttEngine)) {
-            mSttEngine = new IFlyTekWebAsrStt(sttFunc);
-        } else if (STT_ENGINE_IFLYTEK_WEB_NIU_ASR.equals(sttEngine)) {
-            mSttEngine = new IFlyTekWebAsrNiuStt(sttFunc);
-        } else if (STT_ENGINE_IFLYTEK_WEB_IAT_MUL.equals(sttEngine)) {
-            mSttEngine = new IFlyTekWebIatMulStt(sttFunc);
-        } else if (STT_ENGINE_MOCK.equals(sttEngine)) {
-            mSttEngine = new MockStt(mContext, sttFunc);
-        }
-
+    public void init(@NonNull Context context, @NonNull String processorId) {
+        ProcessorRuntimeConfig config = SpeechConfigFacade.getInstance(context).resolveProcessorConfig(processorId);
+        sRunningConfig = config;
+        String pid = config.getProcessorId();
+        mSttFunc = pid.contains("translate") ? STT_FUNC_TRANSLATE : STT_FUNC_TRANSCRIBE;
+        mSttEngine = createInstance(context, config);
         if (mSttEngine != null) {
             mSttEngine.setOnSttListener(onSttListener);
         }
-
         mAudioInput = (int) MmkvUtil.decode(MMKV_AUDIO_INPUT_KEY, AUDIO_INPUT_DEFAULT);
         isAudioRecordEnabled = (int) MmkvUtil.decode(MMKV_AUDIO_RECORD_KEY, AUDIO_RECORD_DEFAULT);
         switchSilenceState(true);
-
         if (mListener != null && mSttEngine != null) {
-            mListener.onInitComplete(sttFunc, mSttEngine.getName(), mAudioInput == AUDIO_INPUT_PHONE ? "phone" : "sco");
+            mListener.onInitComplete(mSttFunc, mSttEngine.getName(), mAudioInput == AUDIO_INPUT_PHONE ? "phone" : "sco");
         }
+    }
+
+    @Nullable
+    public static SttEngine createInstance(@NonNull Context context, @NonNull String processorId) {
+        ProcessorRuntimeConfig config = buildDefaultConfig(processorId);
+        return createInstance(context, config);
+    }
+
+    @Nullable
+    public static SttEngine createInstance(@NonNull Context context, @NonNull ProcessorRuntimeConfig config) {
+        String processorId = config.getProcessorId();
+        String processorLower = processorId.toLowerCase();
+        if (processorLower.startsWith("azure-westus")) {
+            return new AzureWestUSStt(context, config);
+        } else if (processorLower.startsWith("azure-swc")) {
+            return new AzureSwedenCentralStt(context, config);
+        } else if (processorLower.startsWith("azure")) {
+            return new AzureStt(context, config);
+        } else if ("aispeech".equals(processorLower)) {
+            return new AiSpeechStt(context, config);
+        } else if (processorLower.startsWith("iflytek")) {
+            if (processorLower.startsWith("iflytek-webasr")) {
+                return new IFlyTekWebAsrStt(context, config);
+            } else if (processorLower.startsWith("iflytek-webniu")) {
+                return new IFlyTekWebAsrNiuStt(context, config);
+            } else if (processorLower.startsWith("iflytek-webiat")) {
+                return new IFlyTekWebIatMulStt(context, config);
+            } else {
+                return new IFlyTekStt(context, config);
+            }
+        } else if ("niu.text.translate".equals(processorLower)) {
+            return new IFlyTekWebAsrNiuStt(context, config);
+        } else if ("mock".equals(processorLower)) {
+            return new AzureStt(context, config);
+        }
+        return null;
+    }
+
+    @NonNull
+    private static ProcessorRuntimeConfig buildDefaultConfig(@NonNull String processorId) {
+        return new ProcessorRuntimeConfig(processorId, null, null, null, null);
     }
 
     private void startWorkInner() {

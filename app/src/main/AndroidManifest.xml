@@ -63,10 +63,6 @@
             android:enabled="true"
             android:exported="false" />
         <service
-            android:name=".scene.translate.TranslateService"
-            android:enabled="true"
-            android:exported="false" />
-        <service
             android:name=".scene.sttcore.SttSceneService"
             android:enabled="true"
             android:exported="false" />
@@ -76,6 +72,16 @@
             android:exported="false" />
         <service
             android:name=".scene.ota.OtaByCaseService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".scene.ota.OtaForCaseService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".scene.ota.OtaForGlassesService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
@@ -117,12 +123,17 @@
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
-            android:name=".BackgroundPermissionActivity"
+            android:name=".permission.BackgroundPermissionActivity"
             android:configChanges="keyboard|keyboardHidden"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
-            android:name=".NormalPermissionActivity"
+            android:name=".permission.NormalPermissionActivity"
+            android:configChanges="keyboard|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".permission.PermissionIntroActivity"
             android:configChanges="keyboard|keyboardHidden"
             android:exported="false"
             android:screenOrientation="portrait" />
@@ -158,7 +169,7 @@
             android:screenOrientation="portrait" />
         <activity
             android:name=".PrompterLegacyActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
@@ -168,94 +179,106 @@
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.prompter.PrompterProActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.prompter.PrompterProSettingsActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.prompter.PrompterProPreviewActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.prompter.PrompterProEditActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.prompter.PrompterProLiveActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.audio.RemoteAudioTestActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:enabled="true"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.translate.TranslateActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.transcribe.TranscribeActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.ota.OtaByCaseTestActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".scene.ota.OtaForCaseTestActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.ota.OtaByCaseActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name=".scene.ota.OtaForGlassesActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.translate.TranslateSessionListActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.translate.TranslateSessionDetailActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.transcribe.TranscribeSessionListActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.transcribe.TranscribeSessionDetailActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.minutes.MinutesActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.minutes.MinutesDetailActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.minutes.MinutesTranscriptActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
             android:name=".scene.assistant.AssistantActivity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".eng.fusion.FusionTestActivity"
             android:enabled="true"
@@ -263,12 +286,7 @@
             android:screenOrientation="portrait" />
         <activity
             android:name=".NotificationPushConfigActivity"
-            android:configChanges="keyboard|keyboardHidden"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-        <activity
-            android:name=".amap.EmulatorActivity"
-            android:configChanges="orientation|keyboard|keyboardHidden|screenSize"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
@@ -313,7 +331,7 @@
             android:screenOrientation="portrait" />
         <activity
             android:name=".Scan2Activity"
-            android:configChanges="keyboard|keyboardHidden"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
@@ -328,6 +346,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <meta-data
             android:name="com.amap.api.v2.apikey"

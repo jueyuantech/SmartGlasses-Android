@@ -48,46 +48,115 @@
     <RelativeLayout
         android:id="@+id/rl_footer"
         android:layout_width="match_parent"
-        android:layout_height="70dp"
+        android:layout_height="72dp"
         android:layout_alignParentBottom="true"
-        android:layout_marginBottom="15dp">
+        android:layout_marginBottom="15dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <ImageView
+            android:id="@+id/iv_toggle_input_mode"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:background="@drawable/bg_assistant_toggle_circle"
+            android:contentDescription="@null"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/baseline_keyboard_24"
+            app:tint="@color/venus_green" />
 
         <FrameLayout
+            android:id="@+id/fl_main_input"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="match_parent"
+            android:layout_toEndOf="@id/iv_toggle_input_mode"
+            android:layout_marginStart="12dp">
 
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/mcv_record"
-                android:layout_width="112dp"
-                android:layout_height="56dp"
-                android:layout_gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                app:cardBackgroundColor="@color/venus_green"
-                app:cardCornerRadius="28dp"
-                app:cardElevation="6dp">
+            <FrameLayout
+                android:id="@+id/fl_voice_input"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
 
-                <androidx.appcompat.widget.AppCompatImageButton
-                    android:id="@+id/ib_record"
+                <FrameLayout
+                    android:id="@+id/mcv_record"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@android:color/transparent"
-                    android:paddingHorizontal="24dp"
-                    android:paddingVertical="10dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_ai"
-                    app:tint="@android:color/white" />
-            </com.google.android.material.card.MaterialCardView>
+                    android:layout_height="52dp"
+                    android:layout_gravity="center_vertical"
+                    android:background="@drawable/bg_assistant_voice_capsule_selector"
+                    android:clickable="true"
+                    android:focusable="true">
 
-            <com.airbnb.lottie.LottieAnimationView
-                android:id="@+id/lav_wave"
-                android:layout_width="200dp"
-                android:layout_height="50dp"
-                android:layout_gravity="center"
-                android:visibility="gone"
-                app:lottie_autoPlay="true"
-                app:lottie_fileName="audio_wave.json"
-                app:lottie_loop="true" />
+                    <TextView
+                        android:id="@+id/tv_voice_button_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:maxLines="1"
+                        android:text="@string/assistant_voice_button_text"
+                        android:textColor="@color/csl_assistant_voice_text"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/ll_text_input"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:layout_width="0dp"
+                    android:layout_height="52dp"
+                    android:layout_weight="1"
+                    app:cardBackgroundColor="@android:color/white"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="2dp">
+
+                    <EditText
+                        android:id="@+id/et_input"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@null"
+                        android:gravity="center_vertical"
+                        android:hint="@string/assistant_hint_text_input"
+                        android:imeOptions="actionNone"
+                        android:inputType="textMultiLine|textCapSentences"
+                        android:maxLength="200"
+                        android:maxLines="3"
+                        android:overScrollMode="never"
+                        android:paddingHorizontal="18dp"
+                        android:paddingVertical="8dp"
+                        android:textColor="@color/title_color_dark"
+                        android:textColorHint="@color/title_color_light"
+                        android:textSize="15sp" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <FrameLayout
+                    android:id="@+id/mcv_send"
+                    android:layout_width="wrap_content"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="12dp"
+                    android:background="@drawable/bg_assistant_send_capsule_selector"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tv_send_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:paddingHorizontal="24dp"
+                        android:text="@string/assistant_send_button_text"
+                        android:textColor="@color/csl_assistant_send_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+                </FrameLayout>
+            </LinearLayout>
         </FrameLayout>
     </RelativeLayout>
 
@@ -117,5 +186,22 @@
             android:id="@+id/rv_chat"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
+
+        <com.airbnb.lottie.LottieAnimationView
+            android:id="@+id/lav_wave"
+            android:layout_width="220dp"
+            android:layout_height="60dp"
+            android:layout_centerInParent="true"
+            android:visibility="gone"
+            app:lottie_autoPlay="true"
+            app:lottie_fileName="audio_wave.json"
+            app:lottie_loop="true" />
+
+        <ProgressBar
+            android:id="@+id/pb_preparing"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_centerInParent="true"
+            android:visibility="gone" />
     </RelativeLayout>
 </RelativeLayout>

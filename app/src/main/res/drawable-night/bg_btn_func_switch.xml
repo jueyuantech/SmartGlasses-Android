@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 夜间功能项背景：透明（透出 CardView 深色），按下时稍亮 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/blue_surface_light" android:state_enabled="true" android:state_focused="true" android:state_pressed="false" />
+    <item android:drawable="@color/blue_surface_light" android:state_enabled="true" android:state_pressed="true" />
+    <item android:drawable="@color/blue_surface_light" android:state_checked="true" android:state_enabled="true" />
+    <item android:drawable="@android:color/transparent" />
+</selector>

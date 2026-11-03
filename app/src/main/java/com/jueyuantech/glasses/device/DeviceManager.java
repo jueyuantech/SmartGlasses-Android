@@ -72,6 +72,8 @@ public class DeviceManager {
     private static final String MMKV_KEY_BOUNDED_DEVICE_INFO = "boundedDeviceInfo";
     private static final String MMKV_KEY_BOUNDED_DEVICE_MODEL = "boundedDeviceModel";
     private static final String MMKV_KEY_USER_AUTO_CONNECT_ENABLED = "userAutoConnectEnabled";
+    private static final String MMKV_KEY_BOUND_CASE_NAME = "boundCaseName";
+    private static final String MMKV_KEY_BOUND_CASE_ADDRESS = "boundCaseAddress";
 
     private int mCurVenusDeviceConnectState = CONNECT_ERROR;
     private int mCurSysState = -1;
@@ -124,7 +126,7 @@ public class DeviceManager {
 
         @Override
         public void onBatteryChanged(int battery) {
-            mCurBattery = battery;
+            mCurBattery = clampBatteryLevel(battery);
             handler.sendEmptyMessage(MSG_NOTIFY_BATTERY_STATE_CHANGED);
         }
 
@@ -166,6 +168,11 @@ public class DeviceManager {
         @Override
         public void onSttRequest() {
             dispatchSttRequest();
+        }
+
+        @Override
+        public void onAttachmentStateChanged(int attachmentSide, int attachmentType) {
+            dispatchAttachmentStateChanged(attachmentSide, attachmentType);
         }
     };
 
@@ -378,6 +385,49 @@ public class DeviceManager {
         releaseKeepAliveWakeLock();
     }
 
+    public boolean isCaseBound() {
+        return MmkvUtil.getInstance().have(MMKV_KEY_BOUND_CASE_ADDRESS);
+    }
+
+    public void setBoundCase(String name, String address) {
+        if (name == null) {
+            name = "";
+        }
+        if (address == null) {
+            address = "";
+        }
+        MmkvUtil.getInstance().encode(MMKV_KEY_BOUND_CASE_NAME, name);
+        MmkvUtil.getInstance().encode(MMKV_KEY_BOUND_CASE_ADDRESS, address);
+    }
+
+    public String getBoundCaseName() {
+        String name = (String) MmkvUtil.getInstance().decode(MMKV_KEY_BOUND_CASE_NAME, "");
+        String address = getBoundCaseAddress();
+        if (name == null || name.isEmpty()) {
+            return address == null ? "" : address;
+        }
+        return name;
+    }
+
+    public String getBoundCaseAddress() {
+        Object raw = MmkvUtil.getInstance().decode(MMKV_KEY_BOUND_CASE_ADDRESS, "");
+        String casted;
+        try {
+            casted = (String) raw;
+        } catch (ClassCastException e) {
+            casted = null;
+        }
+        if (casted != null && casted.isEmpty()) {
+            casted = null;
+        }
+        return casted;
+    }
+
+    public void removeBoundCase() {
+        MmkvUtil.getInstance().removeKey(MMKV_KEY_BOUND_CASE_NAME);
+        MmkvUtil.getInstance().removeKey(MMKV_KEY_BOUND_CASE_ADDRESS);
+    }
+
     public boolean isAutoConnect() {
         return shouldAutoConnect();
     }
@@ -569,6 +619,11 @@ public class DeviceManager {
         return mCurBattery;
     }
 
+    /** 防止固件上报电量超过100导致界面显示超出100%的情况 */
+    private static int clampBatteryLevel(int battery) {
+        return battery < 0 ? battery : Math.min(battery, 100);
+    }
+
     public VNSystemConfig getCachedSystemConfig() {
         return cachedSystemConfig;
     }
@@ -753,6 +808,17 @@ public class DeviceManager {
         getActiveDeviceManagerImpl().setDisplayPopupDepth(depth, callback);
     }
 
+    public void requestSetDisplayPosition(int position, VNCommonCallBack<Void> callback) {
+        if (interceptForH6ScreenOff("requestSetDisplayPosition", callback)) {
+            return;
+        }
+        getActiveDeviceManagerImpl().setDisplayPosition(position, callback);
+    }
+
+    public void requestGetDisplayPosition(VNCommonCallBack<Integer> callback) {
+        getActiveDeviceManagerImpl().getDisplayPosition(callback);
+    }
+
     public void requestSetHeadGestureConfig(HeadGestureConfig config, VNCommonCallBack<Void> callback) {
         if (interceptForH6ScreenOff("requestSetHeadGestureConfig", callback)) {
             return;
@@ -823,6 +889,10 @@ public class DeviceManager {
         getActiveDeviceManagerImpl().updateAssistantSttInfo(sttInfo, callback);
     }
 
+    public void requestSetScreenOnScope(int scope, VNCommonCallBack<Void> callback) {
+        getActiveDeviceManagerImpl().setScreenOnScope(scope, callback);
+    }
+
     public void requestSendKeepAlive() {
         if (interceptForH6ScreenOff("requestSendKeepAlive")) {
             return;
@@ -884,6 +954,17 @@ public class DeviceManager {
             return;
         }
         getActiveDeviceManagerImpl().setNotificationEnabled(enabled, callback);
+    }
+
+    public void requestGetImuDoubleTapEnabled(VNCommonCallBack<Integer> callback) {
+        getActiveDeviceManagerImpl().getImuDoubleTapEnabled(callback);
+    }
+
+    public void requestSetImuDoubleTapEnabled(int enabled, VNCommonCallBack<Void> callback) {
+        if (interceptForH6ScreenOff("requestSetImuDoubleTapEnabled", callback)) {
+            return;
+        }
+        getActiveDeviceManagerImpl().setImuDoubleTapEnabled(enabled, callback);
     }
 
     public void requestGetHomeMenuConfig(VNCommonCallBack<VNHomeMenuConfig> callback) {
@@ -964,7 +1045,7 @@ public class DeviceManager {
                     mCurChargeState = systemStatus.getChargeState();
                     handler.sendEmptyMessage(MSG_NOTIFY_CHARGE_STATE_CHANGED);
                 }
-                mCurBattery = systemStatus.getBattery();
+                mCurBattery = clampBatteryLevel(systemStatus.getBattery());
                 handler.sendEmptyMessage(MSG_NOTIFY_BATTERY_STATE_CHANGED);
             }
 
@@ -1373,6 +1454,41 @@ public class DeviceManager {
         }
     }
 
+    /* ATTACHMENT (磁吸配件) LISTENER START */
+    public List<AttachmentStateListener> attachmentStateListeners = new ArrayList<>();
+
+    public void addAttachmentStateListener(AttachmentStateListener listener) {
+        synchronized (attachmentStateListeners) {
+            if (listener != null && !attachmentStateListeners.contains(listener)) {
+                attachmentStateListeners.add(listener);
+            }
+        }
+    }
+
+    public void removeAttachmentStateListener(AttachmentStateListener listener) {
+        synchronized (attachmentStateListeners) {
+            attachmentStateListeners.remove(listener);
+        }
+    }
+
+    public interface AttachmentStateListener {
+        /**
+         * @param attachmentSide 0=主侧(右) 1=从侧(左)
+         * @param attachmentType 0=无附件 1=眼镜盒 2=外接电源 3=扬声器(耳机)
+         */
+        void onAttachmentStateChanged(int attachmentSide, int attachmentType);
+    }
+
+    private void dispatchAttachmentStateChanged(int attachmentSide, int attachmentType) {
+        LogUtil.i("dispatchAttachmentStateChanged side=" + attachmentSide + ", type=" + attachmentType);
+        for (AttachmentStateListener listener : attachmentStateListeners) {
+            if (listener != null) {
+                listener.onAttachmentStateChanged(attachmentSide, attachmentType);
+            }
+        }
+    }
+    /* ATTACHMENT (磁吸配件) LISTENER END */
+
     public interface H6BizPayloadListener {
         void onPayload(int appId, String appName, FABizPayload payload);
     }
@@ -1402,16 +1518,6 @@ public class DeviceManager {
     };
 
     private void toMapAct() {
-        /*
-        Intent mapIntent = new Intent(mContext, EmulatorActivity.class);
-        mapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        mapIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-        mapIntent.putExtra("useInnerVoice", false);
-        mapIntent.putExtra("ENTER_FROM_VENUS", true);
-        mContext.startActivity(mapIntent);
-        */
-
-        // 这一步操作就设置高德地图中的隐私合规，不然可能会出现地图无法正确加载的问题
         MapsInitializer.updatePrivacyShow(mContext, true, true);
         MapsInitializer.updatePrivacyAgree(mContext, true);
 

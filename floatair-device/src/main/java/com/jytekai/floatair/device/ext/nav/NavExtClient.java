@@ -11,7 +11,11 @@ import com.jytekai.floatair.device.ext.FAAppTransport;
 import com.jytekai.floatair.device.ext.FAExtAppClient;
 
 public class NavExtClient {
+    private static final String BIZ_NAVIGATION = "navigation";
+
     public static final String CMD_UPDATE_NAV = "updateNav";
+    public static final String CMD_SET_STATE = "setState";
+    public static final String CMD_SET_MAP = "setMap";
 
     private static final String APP_NAME = "nav";
     private static final FloatairApp NAV_APP = new FloatairApp(VNConstant.View.MAP, APP_NAME);
@@ -73,6 +77,16 @@ public class NavExtClient {
         } else {
             callback.onError(-1, "send updateNav failed");
         }
+    }
+
+    /** 下发导航状态快照（state=0 空闲 / 1 导航中 / 2 已到达）。 */
+    public boolean sendSetState(@Nullable Object data) {
+        return appClient.sendBizPacketUnreliable(BIZ_NAVIGATION, CMD_SET_STATE, data);
+    }
+
+    /** 下发小地图完整帧。 */
+    public boolean sendSetMap(@Nullable Object data) {
+        return appClient.sendBizPacketUnreliable(BIZ_NAVIGATION, CMD_SET_MAP, data);
     }
 }
 

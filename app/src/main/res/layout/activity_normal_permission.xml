@@ -6,7 +6,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_main"
     android:keepScreenOn="true"
-    tools:context=".NormalPermissionActivity">
+    tools:context=".permission.NormalPermissionActivity">
 
     <RelativeLayout
         android:id="@+id/rl_container_header"

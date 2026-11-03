@@ -17,11 +17,15 @@ import static com.jueyuantech.glasses.common.Constants.TEXT_MODE_CURRENT_ONLY;
 import static com.jueyuantech.glasses.common.Constants.TEXT_MODE_DEFAULT;
 import static com.jueyuantech.glasses.common.Constants.TRANS_SHOW_MODE_DEFAULT;
 import android.content.Context;
+import android.text.TextUtils;
+
+import androidx.annotation.Nullable;
 
 import com.jueyuantech.glasses.R;
-import com.jueyuantech.glasses.bean.LanguageTag;
 import com.jueyuantech.glasses.device.DeviceManager;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
+import com.jueyuantech.glasses.scene.speech.config.catalog.CapabilityRegistry;
+import com.jueyuantech.glasses.scene.speech.config.catalog.LanguageInfo;
 import com.jueyuantech.glasses.stt.SttCore;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.MmkvUtil;
@@ -131,35 +135,36 @@ public class SttWorker {
         }
         VNCommon.setMicDirectional(mVenusApp, venusMicDirectional, null);
 
+        ProcessorRuntimeConfig config = SttCore.getRunningConfig();
+        CapabilityRegistry registry = CapabilityRegistry.getInstance(mContext);
         LanguageHint languageHint = new LanguageHint();
         TextDirection textDirection = new TextDirection();
         if (STT_FUNC_TRANSCRIBE.equals(sttFunc)) {
             languageHint.setMode(0);
-            LanguageTag transcribeSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    sttFunc
-            );
-            if (transcribeSource != null) {
-                languageHint.setSource(transcribeSource.getTitle());
-                textDirection.setSource(transcribeSource.getTextDirection());
+            String sourceLangId = config != null ? config.getSourceLanguageId() : null;
+            if (!TextUtils.isEmpty(sourceLangId)) {
+                LanguageInfo sourceInfo = registry.getLanguageCatalog().find(sourceLangId);
+                if (sourceInfo != null) {
+                    languageHint.setSource(sourceInfo.getTitle());
+                    textDirection.setSource(sourceInfo.getTextDirection());
+                }
             }
         } else if (STT_FUNC_TRANSLATE.equals(sttFunc)) {
             languageHint.setMode(1);
-            LanguageTag translateSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    sttFunc
-            );
-            if (translateSource != null) {
-                languageHint.setSource(translateSource.getTitle());
-                textDirection.setSource(translateSource.getTextDirection());
-                LanguageTag translateTarget = SttConfigManager.getInstance().getTargetLanTag(
-                        SttConfigManager.getInstance().getEngine(),
-                        sttFunc,
-                        translateSource.getTag()
-                );
-                if (translateTarget != null) {
-                    languageHint.setTarget(translateTarget.getTitle());
-                    textDirection.setTarget(translateTarget.getTextDirection());
+            String sourceLangId = config != null ? config.getSourceLanguageId() : null;
+            if (!TextUtils.isEmpty(sourceLangId)) {
+                LanguageInfo sourceInfo = registry.getLanguageCatalog().find(sourceLangId);
+                if (sourceInfo != null) {
+                    languageHint.setSource(sourceInfo.getTitle());
+                    textDirection.setSource(sourceInfo.getTextDirection());
+                }
+                String targetLangId = config != null ? config.getTargetLanguageId() : null;
+                if (!TextUtils.isEmpty(targetLangId)) {
+                    LanguageInfo targetInfo = registry.getLanguageCatalog().find(targetLangId);
+                    if (targetInfo != null) {
+                        languageHint.setTarget(targetInfo.getTitle());
+                        textDirection.setTarget(targetInfo.getTextDirection());
+                    }
                 }
             }
         }
@@ -268,31 +273,31 @@ public class SttWorker {
     }
 
     private void initListeningStr(String func) {
+        ProcessorRuntimeConfig config = SttCore.getRunningConfig();
+        CapabilityRegistry registry = CapabilityRegistry.getInstance(mContext);
         if (STT_FUNC_TRANSCRIBE.equals(func)) {
-            LanguageTag transcribeSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSCRIBE
-            );
-            if (null != transcribeSource) {
-                STR_LISTENING_TRANSCRIBE = transcribeSource.getListeningStr();
+            String sourceLangId = config != null ? config.getSourceLanguageId() : null;
+            if (!TextUtils.isEmpty(sourceLangId)) {
+                LanguageInfo sourceInfo = registry.getLanguageCatalog().find(sourceLangId);
+                if (sourceInfo != null) {
+                    STR_LISTENING_TRANSCRIBE = sourceInfo.getListeningText();
+                }
             }
             STR_LISTENING_TRANSLATE = "";
 
         } else if (STT_FUNC_TRANSLATE.equals(func)) {
-            LanguageTag translateSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSLATE
-            );
-            if (null != translateSource) {
-                STR_LISTENING_TRANSCRIBE = translateSource.getListeningStr();
-
-                LanguageTag translateTarget = SttConfigManager.getInstance().getTargetLanTag(
-                        SttConfigManager.getInstance().getEngine(),
-                        STT_FUNC_TRANSLATE,
-                        translateSource.getTag()
-                );
-                if (null != translateTarget) {
-                    STR_LISTENING_TRANSLATE = translateTarget.getListeningStr();
+            String sourceLangId = config != null ? config.getSourceLanguageId() : null;
+            if (!TextUtils.isEmpty(sourceLangId)) {
+                LanguageInfo sourceInfo = registry.getLanguageCatalog().find(sourceLangId);
+                if (sourceInfo != null) {
+                    STR_LISTENING_TRANSCRIBE = sourceInfo.getListeningText();
+                }
+                String targetLangId = config != null ? config.getTargetLanguageId() : null;
+                if (!TextUtils.isEmpty(targetLangId)) {
+                    LanguageInfo targetInfo = registry.getLanguageCatalog().find(targetLangId);
+                    if (targetInfo != null) {
+                        STR_LISTENING_TRANSLATE = targetInfo.getListeningText();
+                    }
                 }
             }
         }

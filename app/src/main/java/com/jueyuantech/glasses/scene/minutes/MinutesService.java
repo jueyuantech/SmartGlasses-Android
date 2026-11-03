@@ -21,6 +21,7 @@ import com.jueyuantech.glasses.scene.speech.capture.AudioChannelDescriptor;
 import com.jueyuantech.glasses.scene.speech.process.audiototext.AudioToTextResult;
 import com.jueyuantech.glasses.scene.speech.process.texttotext.TextToTextResult;
 import com.jueyuantech.glasses.scene.speech.session.SpeechError;
+import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.venussdk.VNConstant;
 import com.jueyuantech.venussdk.cb.VNCommonCallBack;
@@ -58,13 +59,13 @@ public class MinutesService extends Service {
             if (!remoteRecorderViewEntered || activeRecordId <= 0L) {
                 return;
             }
-            MinutesExtClient client = getMinutesExtClient();
-            if (client == null) {
-                return;
-            }
             int tick = nextRemoteTickSeconds;
             nextRemoteTickSeconds++;
-            client.sendSetTick(tick, new MinutesLogCallback("setTick", "tick=" + tick));
+            MinutesStore.getInstance().onTick(activeRecordId, tick);
+            MinutesExtClient client = getMinutesExtClient();
+            if (client != null) {
+                client.sendSetTick(tick, new MinutesLogCallback("setTick", "tick=" + tick));
+            }
             remoteTickHandler.postDelayed(this, 1000L);
         }
     };
@@ -78,6 +79,8 @@ public class MinutesService extends Service {
     public static Intent createStopIntent(@NonNull Context context) {
         return new Intent(context, MinutesService.class).setAction(ACTION_STOP);
     }
+
+    private static final long OPEN_SPEECH_AFTER_SET_VIEW_DELAY_MS = 800L;
 
     @Override
     public void onCreate() {
@@ -147,8 +150,7 @@ public class MinutesService extends Service {
             errorOccurred = false;
             pendingErrorMessage = null;
             MinutesStore.getInstance().onStarting(activeRecordId);
-            enterRemoteRecorder();
-            speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(), speechCallback);
+            enterRemoteRecorder(true);
         } catch (IOException e) {
             LogUtil.e("MinutesService startRecording failed: " + e.getMessage());
             activeRecordId = -1L;
@@ -261,15 +263,37 @@ public class MinutesService extends Service {
     };
 
     private void enterRemoteRecorder() {
+        enterRemoteRecorder(false);
+    }
+
+    private void enterRemoteRecorder(final boolean openSpeechAfterSetView) {
         if (!shouldControlRemoteRecorder()) {
+            if (openSpeechAfterSetView && speechSession == null) {
+                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(), speechCallback);
+            }
             return;
         }
         MinutesExtClient client = getMinutesExtClient();
         if (client == null) {
             LogUtil.w("MinutesRemote enter skipped because minutes ext client is null");
+            if (openSpeechAfterSetView && speechSession == null) {
+                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(), speechCallback);
+            }
             return;
         }
         final int token = ++remoteCommandToken;
+        int currentViewId = RemoteViewCoordinator.getActiveRemoteViewId();
+        if (currentViewId == MinutesConstants.REMOTE_VIEW_ID) {
+            if (token != remoteCommandToken || activeRecordId <= 0L) {
+                return;
+            }
+            remoteRecorderViewEntered = true;
+            sendRemoteRecordingState();
+            if (openSpeechAfterSetView && speechSession == null) {
+                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(), speechCallback);
+            }
+            return;
+        }
         DeviceManager.getInstance().requestSetView(MinutesConstants.REMOTE_VIEW_ID, new VNCommonCallBack<Void>() {
             @Override
             public void onDelivered() {
@@ -282,6 +306,17 @@ public class MinutesService extends Service {
                 }
                 remoteRecorderViewEntered = true;
                 sendRemoteRecordingState();
+                if (openSpeechAfterSetView) {
+                    remoteTickHandler.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (token == remoteCommandToken && activeRecordId > 0L && speechSession == null) {
+                                speechSession = Speech.service(MinutesService.this).openSession(
+                                        MinutesSpeechSpecFactory.build(), speechCallback);
+                            }
+                        }
+                    }, OPEN_SPEECH_AFTER_SET_VIEW_DELAY_MS);
+                }
             }
 
             @Override
@@ -291,8 +326,30 @@ public class MinutesService extends Service {
                 }
                 remoteRecorderViewEntered = false;
                 LogUtil.w("MinutesRemote setView recorder failed code=" + code + ", msg=" + msg);
+                rollbackRecordingAfterSetViewFailed();
             }
         });
+    }
+
+    private void rollbackRecordingAfterSetViewFailed() {
+        SpeechSession session = speechSession;
+        speechSession = null;
+        if (session != null) {
+            session.close();
+        }
+        long rollingBackRecordId = activeRecordId;
+        activeRecordId = -1L;
+        errorOccurred = false;
+        pendingErrorMessage = null;
+        if (recorder != null && rollingBackRecordId > 0L) {
+            recorder.finish(false, () -> {
+                MinutesStore.getInstance().onError(getString(R.string.tips_remote_view_switch_failed));
+                stopSelf();
+            });
+        } else {
+            MinutesStore.getInstance().onError(getString(R.string.tips_remote_view_switch_failed));
+            stopSelf();
+        }
     }
 
     private void sendRemoteRecordingState() {

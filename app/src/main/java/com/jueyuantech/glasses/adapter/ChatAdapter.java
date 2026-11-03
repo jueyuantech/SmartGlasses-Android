@@ -38,7 +38,7 @@ public class ChatAdapter extends RvMultiAdapter<ChatMessageBean> {
                 TextView tv_send_content = holder.getView(R.id.tv_send_content);
                 ImageView iv_send_picture = holder.getView(R.id.iv_send_picture);
                 tv_send_content.setText(bean.content);
-                tv_send_content.setTextColor(resolveContentColor(bean, "#191919"));
+                tv_send_content.setTextColor(ContextCompat.getColor(mContext, android.R.color.white));
                 /*
                 Glide.with(context) //使得glide更容易使用，因为能接收context，activity，fragment对象
                         .load(bean.pic_url)
@@ -52,7 +52,7 @@ public class ChatAdapter extends RvMultiAdapter<ChatMessageBean> {
                 ImageView iv_receive_picture = holder.getView(R.id.iv_receive_picture);
                 TextView tv_receive_nick = holder.getView(R.id.tv_receive_nick);
                 tv_receive_content.setText(bean.content);
-                tv_receive_content.setTextColor(resolveContentColor(bean, "#191919"));
+                tv_receive_content.setTextColor(ContextCompat.getColor(mContext, R.color.title_color_dark));
                 tv_receive_nick.setText(bean.nick);
                 /*
                 Glide.with(context) //使得glide更容易使用，因为能接收context，activity，fragment对象
@@ -69,10 +69,10 @@ public class ChatAdapter extends RvMultiAdapter<ChatMessageBean> {
         }
     }
 
-    private int resolveContentColor(ChatMessageBean bean, String defaultColor) {
+    private int resolveContentColor(ChatMessageBean bean, int defaultColorRes) {
         if (bean.contentColor != 0) {
             return ContextCompat.getColor(mContext, bean.contentColor);
         }
-        return Color.parseColor(defaultColor);
+        return ContextCompat.getColor(mContext, defaultColorRes);
     }
 }

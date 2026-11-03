@@ -13,8 +13,6 @@ import android.content.Context;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
-
-import com.jueyuantech.glasses.bean.LanguageTag;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.scene.speech.api.SpeechSessionSpec;
 import com.jueyuantech.glasses.scene.speech.capture.CaptureSourceType;
@@ -22,11 +20,14 @@ import com.jueyuantech.glasses.scene.speech.capture.CaptureSpec;
 import com.jueyuantech.glasses.scene.speech.capture.PhoneCaptureSpec;
 import com.jueyuantech.glasses.scene.speech.capture.ScoCaptureSpec;
 import com.jueyuantech.glasses.scene.speech.capture.TwinCaptureSpec;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
 import com.jueyuantech.glasses.scene.speech.config.SpeechConfigFacade;
+import com.jueyuantech.glasses.scene.speech.config.catalog.ProcessorCapability;
+import com.jueyuantech.glasses.scene.speech.config.catalog.VendorLanguageOption;
+import com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore;
 import com.jueyuantech.glasses.scene.speech.process.audiototext.AudioToTextEngineType;
 import com.jueyuantech.glasses.scene.speech.process.audiototext.AudioToTextNodeSpec;
 import com.jueyuantech.glasses.scene.speech.process.audiototext.AudioToTextTaskType;
-import com.jueyuantech.glasses.stt.SttConfigManager;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.venussdk.VNTwin;
@@ -42,12 +43,18 @@ final class SttSceneSpecFactory {
 
     @NonNull
     static SpeechSessionSpec build(@NonNull Context context, @NonNull String func, @NonNull String mode) {
-        String processorId = STT_FUNC_TRANSLATE.equals(func) ? "azure.audio.translate" : "azure.audio.transcribe";
-        String sourceLanguageId = getSelectedSourceLanguageId(func);
-        String targetLanguageId = STT_FUNC_TRANSLATE.equals(func) ? getSelectedTargetLanguageId(func) : null;
+        String ownerId = STT_FUNC_TRANSLATE.equals(func)
+                ? SttSceneValues.OWNER_TRANSLATE
+                : SttSceneValues.OWNER_TRANSCRIBE;
+        String processorId = SpeechSelectionStore.getCurrentProcessorId(ownerId);
+        ProcessorRuntimeConfig config = SpeechConfigFacade.getInstance(context).resolveProcessorConfig(processorId);
+        String sourceLanguageId = config.getSourceLanguageId();
+        String targetLanguageId = STT_FUNC_TRANSLATE.equals(func) ? config.getTargetLanguageId() : null;
         SpeechConfigFacade.getInstance(context).saveSelection(processorId, sourceLanguageId, targetLanguageId);
         CaptureSpec captureSpec = createCaptureSpec(func, mode);
         List<AudioToTextNodeSpec> processNodes = createProcessNodes(
+                context,
+                processorId,
                 captureSpec,
                 func,
                 mode,
@@ -182,7 +189,9 @@ final class SttSceneSpecFactory {
     }
 
     @NonNull
-    private static List<AudioToTextNodeSpec> createProcessNodes(@NonNull CaptureSpec captureSpec,
+    private static List<AudioToTextNodeSpec> createProcessNodes(@NonNull Context context,
+                                                                @NonNull String processorId,
+                                                                @NonNull CaptureSpec captureSpec,
                                                                 @NonNull String func,
                                                                 @NonNull String mode,
                                                                 @NonNull String sourceLanguageId,
@@ -196,7 +205,12 @@ final class SttSceneSpecFactory {
             String ch0SourceLanguageId = sourceLanguageId;
             String ch0TargetLanguageId = targetLanguageId;
             if (STT_FUNC_TRANSLATE.equals(func) && !TextUtils.isEmpty(targetLanguageId)) {
-                ch0SourceLanguageId = targetLanguageId;
+                ch0SourceLanguageId = resolveReverseTranslateSourceLanguageId(
+                        context,
+                        processorId,
+                        sourceLanguageId,
+                        targetLanguageId
+                );
                 ch0TargetLanguageId = sourceLanguageId;
             }
             nodes.add(createAudioToTextNode("stt_ch0", SttSceneValues.CHANNEL_CH0, func, ch0SourceLanguageId, ch0TargetLanguageId));
@@ -209,6 +223,39 @@ final class SttSceneSpecFactory {
 
     private static boolean shouldUseDualTwinChannel(@NonNull String func, @NonNull String mode) {
         return STT_FUNC_TRANSLATE.equals(func) && SttSceneValues.MODE_DUAL.equals(mode);
+    }
+
+    @NonNull
+    private static String resolveReverseTranslateSourceLanguageId(@NonNull Context context,
+                                                                  @NonNull String processorId,
+                                                                  @NonNull String sourceLanguageId,
+                                                                  @NonNull String targetLanguageId) {
+        ProcessorCapability capability = SpeechConfigFacade.getInstance(context)
+                .getCapabilityRegistry()
+                .findProcessor(processorId);
+        if (capability == null) {
+            return targetLanguageId;
+        }
+        VendorLanguageOption sourceOption = capability.findSource(sourceLanguageId);
+        if (sourceOption == null) {
+            return targetLanguageId;
+        }
+        VendorLanguageOption targetOption = sourceOption.findTarget(targetLanguageId);
+        if (targetOption == null) {
+            return targetLanguageId;
+        }
+        String reverseSourceLanguageId = targetOption.getReverseSourceLangId();
+        if (TextUtils.isEmpty(reverseSourceLanguageId)) {
+            return targetLanguageId;
+        }
+        if (capability.findSource(reverseSourceLanguageId) != null) {
+            return reverseSourceLanguageId;
+        }
+        LogUtil.w(TAG + " reverse source language is not declared, processor=" + processorId
+                + ", sourceLang=" + sourceLanguageId
+                + ", targetLang=" + targetLanguageId
+                + ", reverseSourceLang=" + reverseSourceLanguageId);
+        return targetLanguageId;
     }
 
     private static void logSpec(@NonNull String func,
@@ -303,52 +350,5 @@ final class SttSceneSpecFactory {
                 sourceLanguageId,
                 targetLanguageId
         );
-    }
-
-    @NonNull
-    private static String getSelectedSourceLanguageId(@NonNull String func) {
-        String engine = SttConfigManager.getInstance().getEngine();
-        LanguageTag sourceTag = SttConfigManager.getInstance().getSourceLanTag(engine, func);
-        return normalizeLegacyLanguageTag(sourceTag == null ? null : sourceTag.getTag());
-    }
-
-    @NonNull
-    private static String getSelectedTargetLanguageId(@NonNull String func) {
-        String engine = SttConfigManager.getInstance().getEngine();
-        LanguageTag sourceTag = SttConfigManager.getInstance().getSourceLanTag(engine, func);
-        if (sourceTag == null) {
-            return "en";
-        }
-        LanguageTag targetTag = SttConfigManager.getInstance().getTargetLanTag(engine, func, sourceTag.getTag());
-        return normalizeLegacyLanguageTag(targetTag == null ? null : targetTag.getTag());
-    }
-
-    @NonNull
-    private static String normalizeLegacyLanguageTag(String legacyTag) {
-        if (TextUtils.isEmpty(legacyTag)) {
-            return "zh-Hans";
-        }
-        if ("zh-CN".equalsIgnoreCase(legacyTag)
-                || "zh_cn".equalsIgnoreCase(legacyTag)
-                || "zh-Hans".equalsIgnoreCase(legacyTag)
-                || "cn".equalsIgnoreCase(legacyTag)) {
-            return "zh-Hans";
-        }
-        if ("zh-TW".equalsIgnoreCase(legacyTag)
-                || "zh_tw".equalsIgnoreCase(legacyTag)
-                || "zh-Hant".equalsIgnoreCase(legacyTag)
-                || "cht".equalsIgnoreCase(legacyTag)) {
-            return "zh-Hant";
-        }
-        if ("en-US".equalsIgnoreCase(legacyTag) || "en_us".equalsIgnoreCase(legacyTag)) {
-            return "en";
-        }
-        if ("ja-JP".equalsIgnoreCase(legacyTag) || "ja_jp".equalsIgnoreCase(legacyTag)) {
-            return "ja";
-        }
-        if ("ko-KR".equalsIgnoreCase(legacyTag) || "ko_kr".equalsIgnoreCase(legacyTag)) {
-            return "ko";
-        }
-        return legacyTag;
     }
 }

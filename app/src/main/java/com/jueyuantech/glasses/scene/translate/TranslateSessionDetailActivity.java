@@ -32,6 +32,7 @@ import com.jueyuantech.glasses.adapter.ChatAdapter;
 import com.jueyuantech.glasses.bean.ChatMessageBean;
 import com.jueyuantech.glasses.bean.SpeechMessage;
 import com.jueyuantech.glasses.bean.SpeechSession;
+import com.jueyuantech.glasses.common.TestModeGate;
 import com.jueyuantech.glasses.db.DBHelper;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneValues;
 import com.jueyuantech.glasses.util.ToastUtil;
@@ -156,18 +157,28 @@ public class TranslateSessionDetailActivity extends AppCompatActivity implements
             return;
         }
         sessionNameTv.setText(speechSession.getTitle());
-        sessionInfoTv.setText(getString(
-                R.string.translate_session_info_compact_format,
-                resolveBizModeTitle(speechSession),
-                Utils.getTimeStr(speechSession.getCreateDate()),
-                resolveAudioSourceTitle(speechSession.getAudioSource())
-        ));
+        String timeStr = Utils.getTimeStr(speechSession.getCreateDate());
+        String bizModeStr = resolveBizModeTitle(speechSession);
+        if (TestModeGate.isEnabled()) {
+            sessionInfoTv.setText(getString(
+                    R.string.meta_format_translate_testmode,
+                    timeStr,
+                    bizModeStr,
+                    resolveAudioSourceTitle(speechSession.getAudioSource())
+            ));
+        } else {
+            sessionInfoTv.setText(getString(
+                    R.string.meta_format_translate_normal,
+                    timeStr,
+                    bizModeStr
+            ));
+        }
         audioPathTv.setText(getString(R.string.translate_session_audio_path_format, resolveAudioPath()));
     }
 
     private void updateDebugPanelVisibility() {
         if (debugPanel != null) {
-            debugPanel.setVisibility(TranslateDebugGate.isEnabled() ? View.VISIBLE : View.GONE);
+            debugPanel.setVisibility(TestModeGate.isEnabled() ? View.VISIBLE : View.GONE);
         }
     }
 

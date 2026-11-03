@@ -18,6 +18,7 @@ public final class MinutesStore {
     private long activeRecordId = -1L;
     @Nullable
     private String errorMessage;
+    private int elapsedSeconds;
 
     private MinutesStore() {
     }
@@ -40,6 +41,7 @@ public final class MinutesStore {
         state = MinutesSnapshot.STATE_STARTING;
         activeRecordId = recordId;
         errorMessage = null;
+        elapsedSeconds = 0;
         notifyListeners();
     }
 
@@ -56,6 +58,14 @@ public final class MinutesStore {
         notifyListeners();
     }
 
+    public synchronized void onTick(long recordId, int seconds) {
+        if (recordId > 0L) {
+            activeRecordId = recordId;
+        }
+        elapsedSeconds = Math.max(0, seconds);
+        notifyListeners();
+    }
+
     public synchronized void onTranscriptUpdated(long recordId) {
         if (recordId > 0L) {
             activeRecordId = recordId;
@@ -67,6 +77,7 @@ public final class MinutesStore {
         state = MinutesSnapshot.STATE_IDLE;
         activeRecordId = -1L;
         errorMessage = null;
+        elapsedSeconds = 0;
         notifyListeners();
     }
 
@@ -74,12 +85,13 @@ public final class MinutesStore {
         state = MinutesSnapshot.STATE_IDLE;
         activeRecordId = -1L;
         errorMessage = message;
+        elapsedSeconds = 0;
         notifyListeners();
     }
 
     @NonNull
     private MinutesSnapshot buildSnapshot() {
-        return new MinutesSnapshot(state, activeRecordId, errorMessage);
+        return new MinutesSnapshot(state, activeRecordId, errorMessage, elapsedSeconds);
     }
 
     private void notifyListeners() {

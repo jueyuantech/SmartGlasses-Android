@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="180dp"
+    android:viewportWidth="204"
+    android:viewportHeight="204">
+    <!-- 圆形背景：稍亮的深蓝灰 -->
+    <path
+        android:fillColor="#FF262842"
+        android:pathData="M102,102m-80,0a80,80 0,1 1,160 0a80,80 0,1 1,-160 0" />
+    <!-- 上传箭头图标，蓝色描边风格 -->
+    <path
+        android:fillColor="#FF0076FF"
+        android:pathData="M102,55 L135,88 L118,88 L118,120 L86,120 L86,88 L69,88 Z" />
+    <!-- 箭头下方三条线 -->
+    <path
+        android:fillColor="#FF0076FF"
+        android:pathData="M82,128 L122,128 L122,132 L82,132 Z" />
+    <path
+        android:fillColor="#FF0076FF"
+        android:pathData="M86,136 L118,136 L118,140 L86,140 Z" />
+    <path
+        android:fillColor="#FF0076FF"
+        android:pathData="M90,144 L114,144 L114,148 L90,148 Z" />
+</vector>

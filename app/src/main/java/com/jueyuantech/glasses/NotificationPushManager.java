@@ -1,5 +1,6 @@
 package com.jueyuantech.glasses;
 
+import static com.jueyuantech.glasses.common.Constants.MMKV_NOTIFICATION_FAVORITE_PKG_SET_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_NOTIFICATION_PUSH_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_NOTIFICATION_PUSH_PKG_SET_KEY;
 import static com.jueyuantech.glasses.common.Constants.NOTIFICATION_PUSH_DISABLED;
@@ -18,6 +19,7 @@ import com.jueyuantech.glasses.util.MmkvUtil;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -63,6 +65,7 @@ public class NotificationPushManager {
     private void initData() {
         initPkgList();
         loadAllowedPkg();
+        loadFavoritePkg();
     }
 
     public void release() {
@@ -134,19 +137,43 @@ public class NotificationPushManager {
         return false;
     }
 
+    // ==================== 允许推送的包名集合 ====================
+
     private Set<String> mAllowedPkgSet = new HashSet<>();
+
+    /**
+     * 默认允许推送的包名，同时也是默认常用应用。
+     */
+    public Set<String> getDefaultAllowedPkgs() {
+        Set<String> defaults = new LinkedHashSet<>();
+        defaults.add("com.tencent.mobileqq"); //QQ
+        defaults.add("com.tencent.mm"); //WX 微信
+        defaults.add("com.android.mms"); //MMS 短信
+        defaults.add("com.hihonor.mms"); //HONOR 荣耀短信
+        defaults.add("com.google.android.apps.messaging"); //Google Messages
+        defaults.add("com.android.incallui"); //来电
+        defaults.add("com.android.server.telecom"); //未接来电
+        defaults.add("com.tencent.wework"); //企业微信
+        defaults.add("com.alibaba.android.rimet"); //钉钉
+        defaults.add("com.ss.android.ugc.aweme"); //抖音
+        defaults.add("com.sina.weibo"); //微博
+        defaults.add("com.netease.cloudmusic"); //网易云音乐
+        defaults.add("com.eg.android.AlipayGphone"); //支付宝
+        defaults.add("com.taobao.taobao"); //淘宝
+        defaults.add("com.xunmeng.pindu"); //拼多多
+        defaults.add("com.jingdong.app.mall"); //京东
+        return defaults;
+    }
+
     public void resetAllowedPkgSet() {
         mAllowedPkgSet.clear();
-        mAllowedPkgSet.add("com.tencent.mobileqq"); //QQ qq信息
-        mAllowedPkgSet.add("com.tencent.mm"); //WX 微信信息
-        mAllowedPkgSet.add("com.android.mms"); //MMS 短信
-        mAllowedPkgSet.add("com.hihonor.mms"); //HONOR_MMS 荣耀短信
-        mAllowedPkgSet.add("com.google.android.apps.messaging"); //MESSAGES 信息
-        mAllowedPkgSet.add("com.android.incallui"); //IN_CALL 来电
-        mAllowedPkgSet.add("com.android.server.telecom"); // MISSED_CALL 未接来电
+        mAllowedPkgSet.addAll(getDefaultAllowedPkgs());
 
         saveAllowedPkg();
         loadAllowedPkg();
+
+        // 恢复默认时，常用应用也回到默认
+        resetFavoritePkgSet();
     }
 
     public void selectAllPkg() {
@@ -203,5 +230,67 @@ public class NotificationPushManager {
     private void loadAllowedPkg() {
         mAllowedPkgSet.clear();
         mAllowedPkgSet.addAll(MmkvUtil.decodeStringSet(MMKV_NOTIFICATION_PUSH_PKG_SET_KEY));
+    }
+
+    // ==================== 常用应用包名集合 ====================
+
+    private final Set<String> mFavoritePkgSet = new HashSet<>();
+
+    /**
+     * 默认常用应用，与默认允许推送的应用保持一致。
+     */
+    public Set<String> getDefaultFavoritePkgs() {
+        return getDefaultAllowedPkgs();
+    }
+
+    public void resetFavoritePkgSet() {
+        mFavoritePkgSet.clear();
+        mFavoritePkgSet.addAll(getDefaultFavoritePkgs());
+        saveFavoritePkg();
+        loadFavoritePkg();
+    }
+
+
+
+    /**
+     * 返回常用应用列表中、且当前已安装的 PackageInfo，保持 mPkgList 中的顺序。
+     */
+    public List<PackageInfo> getFavoritePkgList() {
+        List<PackageInfo> result = new ArrayList<>();
+        for (PackageInfo info : mPkgList) {
+            if (mFavoritePkgSet.contains(info.packageName)) {
+                result.add(info);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 返回非常用应用列表中、且当前已安装的 PackageInfo，保持 mPkgList 中的顺序。
+     */
+    public List<PackageInfo> getOtherPkgList() {
+        List<PackageInfo> result = new ArrayList<>();
+        for (PackageInfo info : mPkgList) {
+            if (!mFavoritePkgSet.contains(info.packageName)) {
+                result.add(info);
+            }
+        }
+        return result;
+    }
+
+    private void saveFavoritePkg() {
+        MmkvUtil.encodeSet(MMKV_NOTIFICATION_FAVORITE_PKG_SET_KEY, mFavoritePkgSet);
+    }
+
+    private void loadFavoritePkg() {
+        mFavoritePkgSet.clear();
+        Set<String> saved = MmkvUtil.decodeStringSet(MMKV_NOTIFICATION_FAVORITE_PKG_SET_KEY);
+        if (saved == null) {
+            // 首次使用，写入默认常用应用
+            mFavoritePkgSet.addAll(getDefaultFavoritePkgs());
+            saveFavoritePkg();
+        } else {
+            mFavoritePkgSet.addAll(saved);
+        }
     }
 }

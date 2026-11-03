@@ -1,5 +1,15 @@
 package com.jueyuantech.glasses.stt.engin;
 
+import android.content.Context;
+import android.text.TextUtils;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
+import com.jueyuantech.glasses.scene.speech.config.catalog.CapabilityRegistry;
+import com.jueyuantech.glasses.scene.speech.config.catalog.LanguageInfo;
+
 import okhttp3.Response;
 import okhttp3.WebSocket;
 
@@ -25,6 +35,24 @@ public abstract class SttEngine {
 
     public void setTargetLanguageHint(String targetLanguageHint) {
         this.mTargetLanguageHint = targetLanguageHint;
+    }
+
+    protected void applyLanguageHintsFromConfig(@NonNull Context context, @NonNull ProcessorRuntimeConfig config) {
+        CapabilityRegistry registry = CapabilityRegistry.getInstance(context.getApplicationContext());
+        String srcLangId = config.getSourceLanguageId();
+        if (!TextUtils.isEmpty(srcLangId)) {
+            LanguageInfo srcInfo = registry.getLanguageCatalog().find(srcLangId);
+            if (srcInfo != null && !TextUtils.isEmpty(srcInfo.getTitle())) {
+                setSourceLanguageHint(srcInfo.getTitle());
+            }
+        }
+        String tgtLangId = config.getTargetLanguageId();
+        if (!TextUtils.isEmpty(tgtLangId)) {
+            LanguageInfo tgtInfo = registry.getLanguageCatalog().find(tgtLangId);
+            if (tgtInfo != null && !TextUtils.isEmpty(tgtInfo.getTitle())) {
+                setTargetLanguageHint(tgtInfo.getTitle());
+            }
+        }
     }
 
     public abstract String getName();

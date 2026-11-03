@@ -11,7 +11,6 @@ import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.jueyuantech.glasses.bean.LanguageTag;
 import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.device.H6ClientProvider;
@@ -21,10 +20,16 @@ import com.jueyuantech.glasses.scene.speech.SpeechSceneErrorHelper;
 import com.jueyuantech.glasses.scene.speech.api.SpeechCallback;
 import com.jueyuantech.glasses.scene.speech.api.SpeechSession;
 import com.jueyuantech.glasses.scene.speech.capture.AudioChannelDescriptor;
+import com.jueyuantech.glasses.scene.speech.config.Bcp47LanguageFallback;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
+import com.jueyuantech.glasses.scene.speech.config.SpeechConfigFacade;
+import com.jueyuantech.glasses.scene.speech.config.catalog.CapabilityRegistry;
+import com.jueyuantech.glasses.scene.speech.config.catalog.LanguageCatalog;
+import com.jueyuantech.glasses.scene.speech.config.catalog.LanguageInfo;
+import com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore;
 import com.jueyuantech.glasses.scene.speech.process.audiototext.AudioToTextResult;
 import com.jueyuantech.glasses.scene.speech.process.texttotext.TextToTextResult;
 import com.jueyuantech.glasses.scene.speech.session.SpeechError;
-import com.jueyuantech.glasses.stt.SttConfigManager;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.glasses.util.Utils;
@@ -34,6 +39,7 @@ import com.jueyuantech.venussdk.VNTwin;
 import com.jueyuantech.venussdk.bean.LanguageHint;
 import com.jueyuantech.venussdk.bean.TextDirection;
 import com.jueyuantech.venussdk.bean.VNSttInfo;
+import com.jueyuantech.venussdk.bean.FontConfig;
 import com.jueyuantech.venussdk.cb.VNCommonCallBack;
 import com.jytekai.floatair.device.core.runtime.biz.FABizPayload;
 import com.jytekai.floatair.device.ext.translate.TranscribeExtClient;
@@ -41,38 +47,13 @@ import com.jytekai.floatair.device.ext.translate.TranslateExtClient;
 
 import java.util.List;
 
-/*
- * ---------------------------------------------------------------------------
- * SttSceneService vs TranslateService (scene/translate/TranslateService.java)
- * ---------------------------------------------------------------------------
- * 两者在结构上高度对称，都是承载翻译/转写业务的独立 Service，
- * 通过 Speech service 打开 SpeechSession，将结果推送到眼镜端。
- *
- * 主要区别：
- * 1) 入口 / 门面不同：
- *    - 本类（SttSceneService）由 SttSceneController 驱动，使用 EXTRA_OWNER_ID
- *      (OWNER_TRANSLATE / OWNER_TRANSCRIBE) + EXTRA_FUNC + EXTRA_MODE；
- *    - TranslateService 由 TranslateSceneController 驱动，通过 EXTRA_FUNC
- *      (STT_FUNC_TRANSLATE / STT_FUNC_TRANSCRIBE) + EXTRA_BIZ_MODE 区分业务形态。
- * 2) 状态存储不同：
- *    - 本类 -> SttSceneStore / SttSceneSnapshot；
- *    - TranslateService -> TranslateSceneStore / TranslateSceneSnapshot。
- * 3) 配置源不同：
- *    - 本类 -> SttSceneFeatures（public final class）；
- *    - TranslateService -> TranslateSceneFeatures（包内可见 final class）。
- * 4) 启动参数不同：
- *    - 本类：EXTRA_OWNER_ID + EXTRA_MODE（SttSceneValues.MODE_*）；
- *    - TranslateService：EXTRA_BIZ_MODE（TranslateSceneValues.BIZ_MODE_*）。
- * 5) 调试日志：本类为结果/音频帧首帧日志单独加了 debug marker（logged* 系列字段），
- *    TranslateService 中没有这套首帧去重日志。
- * ---------------------------------------------------------------------------
- */
 public class SttSceneService extends Service {
     private static final String TAG = "SttScene";
     public static final String ACTION_START = "com.jueyuantech.glasses.action.STT_SCENE_START";
     public static final String ACTION_PAUSE = "com.jueyuantech.glasses.action.STT_SCENE_PAUSE";
     public static final String ACTION_RESUME = "com.jueyuantech.glasses.action.STT_SCENE_RESUME";
     public static final String ACTION_STOP = "com.jueyuantech.glasses.action.STT_SCENE_STOP";
+    public static final String ACTION_REAPPLY_DEVICE_CONFIG = "com.jueyuantech.glasses.action.STT_SCENE_REAPPLY_DEVICE_CONFIG";
     public static final String EXTRA_OWNER_ID = "extra_owner_id";
     public static final String EXTRA_FUNC = "extra_func";
     public static final String EXTRA_MODE = "extra_mode";
@@ -81,10 +62,11 @@ public class SttSceneService extends Service {
     private static final int DEVICE_ENGINE_STATE_STARTED = 1;
     private static final int STARTUP_PROGRESS_OPA = 80;
     private static final String STARTUP_PROGRESS_TEXT = "启动中";
-    private static final String DEFAULT_LISTENING_HINT_TEXT = "Listening...";
 
     @Nullable
     private SpeechSession speechSession;
+    @Nullable
+    private ProcessorRuntimeConfig mSelfResolvedConfig;
     @Nullable
     private String runningOwnerId;
     @Nullable
@@ -184,6 +166,11 @@ public class SttSceneService extends Service {
                     intent.getStringExtra(EXTRA_FUNC),
                     intent.getStringExtra(EXTRA_MODE)
             );
+            DeviceManager.getInstance().requestSetScreenOnScope(1, null);
+        } else if (ACTION_REAPPLY_DEVICE_CONFIG.equals(action)) {
+            if (runningFunc != null && !runningFunc.isEmpty()) {
+                applyDeviceSttConfig(normalizeFunc(runningFunc));
+            }
         }
         return START_STICKY;
     }
@@ -225,6 +212,7 @@ public class SttSceneService extends Service {
 
         stopCurrentSessionOnly();
         registerTouchListenerIfNeeded();
+        mSelfResolvedConfig = null;
         runningOwnerId = nextOwnerId;
         runningFunc = nextFunc;
         runningMode = nextMode;
@@ -242,6 +230,9 @@ public class SttSceneService extends Service {
         resetListeningHintState();
         stopCurrentSessionOnly();
         syncDeviceEngineState(DEVICE_ENGINE_STATE_STOPPED);
+        if (sessionRecorder != null) {
+            sessionRecorder.onSessionPaused();
+        }
         SttSceneStore.getInstance().onPaused();
     }
 
@@ -251,6 +242,9 @@ public class SttSceneService extends Service {
                 + ", runningFunc=" + runningFunc);
         if (!snapshot.isPaused() || runningFunc == null || runningFunc.isEmpty()) {
             return;
+        }
+        if (sessionRecorder != null) {
+            sessionRecorder.onSessionResumed();
         }
         startEngine(false);
     }
@@ -263,6 +257,7 @@ public class SttSceneService extends Service {
         syncDeviceEngineState(DEVICE_ENGINE_STATE_STOPPED);
         unregisterTouchListenerIfNeeded();
         stopCurrentSessionOnly();
+        mSelfResolvedConfig = null;
         runningOwnerId = null;
         runningFunc = null;
         runningMode = null;
@@ -279,12 +274,25 @@ public class SttSceneService extends Service {
         String mode = normalizeMode(func, runningMode);
         runningMode = mode;
         resetSessionDebugMarkers();
+        String processorId = SpeechSelectionStore.getCurrentProcessorId(ownerId);
+        ProcessorRuntimeConfig selfResolvedConfig = null;
+        try {
+            selfResolvedConfig = SpeechConfigFacade.getInstance(SttSceneService.this)
+                    .resolveProcessorConfig(processorId);
+        } catch (Throwable t) {
+            LogUtil.w(TAG + " startEngine resolveProcessorConfig failed processorId=" + processorId
+                    + " err=" + t.getClass().getSimpleName() + ":" + t.getMessage());
+        }
+        mSelfResolvedConfig = selfResolvedConfig;
         LogUtil.i(TAG + " startEngine resetMessages=" + resetMessages
                 + ", owner=" + ownerId
                 + ", func=" + func
                 + ", mode=" + mode
                 + ", boundModel=" + DeviceManager.getInstance().getBoundDeviceModel()
-                + ", deviceConnected=" + DeviceManager.getInstance().isDeviceConnected());
+                + ", deviceConnected=" + DeviceManager.getInstance().isDeviceConnected()
+                + ", processorId=" + processorId
+                + ", src=" + (mSelfResolvedConfig == null ? "null" : mSelfResolvedConfig.getSourceLanguageId())
+                + ", tgt=" + (mSelfResolvedConfig == null ? "null" : mSelfResolvedConfig.getTargetLanguageId()));
         activeDeviceMsgId = null;
         startupInFlight = true;
         applyDeviceSttConfig(func);
@@ -573,36 +581,40 @@ public class SttSceneService extends Service {
 
         LanguageHint languageHint = new LanguageHint();
         TextDirection textDirection = new TextDirection();
+        ProcessorRuntimeConfig runningConfig = mSelfResolvedConfig;
+        CapabilityRegistry registry = CapabilityRegistry.getInstance(SttSceneService.this);
         if (Constants.STT_FUNC_TRANSCRIBE.equals(sttFunc)) {
             languageHint.setMode(0);
-            LanguageTag source = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    sttFunc
-            );
-            if (source != null) {
-                languageHint.setSource(source.getTitle());
-                textDirection.setSource(source.getTextDirection());
+            if (runningConfig != null) {
+                LanguageInfo sourceInfo = Bcp47LanguageFallback.findLanguageInfo(
+                        registry.getLanguageCatalog(), runningConfig.getSourceLanguageId());
+                if (sourceInfo != null) {
+                    languageHint.setSource(sourceInfo.getTitle());
+                    textDirection.setSource(sourceInfo.getTextDirection());
+                }
             }
         } else if (Constants.STT_FUNC_TRANSLATE.equals(sttFunc)) {
             languageHint.setMode(1);
-            LanguageTag source = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    sttFunc
-            );
-            if (source != null) {
-                languageHint.setSource(source.getTitle());
-                textDirection.setSource(source.getTextDirection());
-                LanguageTag target = SttConfigManager.getInstance().getTargetLanTag(
-                        SttConfigManager.getInstance().getEngine(),
-                        sttFunc,
-                        source.getTag()
-                );
-                if (target != null) {
-                    languageHint.setTarget(target.getTitle());
-                    textDirection.setTarget(target.getTextDirection());
+            if (runningConfig != null) {
+                LanguageInfo sourceInfo = Bcp47LanguageFallback.findLanguageInfo(
+                        registry.getLanguageCatalog(), runningConfig.getSourceLanguageId());
+                if (sourceInfo != null) {
+                    languageHint.setSource(sourceInfo.getTitle());
+                    textDirection.setSource(sourceInfo.getTextDirection());
+                }
+                LanguageInfo targetInfo = Bcp47LanguageFallback.findLanguageInfo(
+                        registry.getLanguageCatalog(), runningConfig.getTargetLanguageId());
+                if (targetInfo != null) {
+                    languageHint.setTarget(targetInfo.getTitle());
+                    textDirection.setTarget(targetInfo.getTextDirection());
                 }
             }
         }
+        int fontLevel = Constants.clampSttGlassesFontLevel(
+                (int) MmkvUtil.decode(Constants.MMKV_STT_GLASSES_FONT_LEVEL_KEY, Constants.STT_GLASSES_FONT_LEVEL_DEFAULT));
+        int fontSizePx = Constants.sttGlassesFontSizePxForLevel(fontLevel);
+        int rowSpacePx = Constants.STT_GLASSES_ROW_SPACE_PX;
+        int wordSpacePx = Constants.STT_GLASSES_WORD_SPACE_PX;
         return new DeviceSttConfig(
                 venusView,
                 venusTextMode,
@@ -610,7 +622,10 @@ public class SttSceneService extends Service {
                 audioSourceIndicator,
                 venusMicDirectional,
                 languageHint,
-                textDirection
+                textDirection,
+                fontSizePx,
+                rowSpacePx,
+                wordSpacePx
         );
     }
 
@@ -622,6 +637,11 @@ public class SttSceneService extends Service {
         VNCommon.setAudioSourceIndicator(config.venusView, config.audioSourceIndicator, null);
         VNCommon.setMicDirectional(config.venusView, config.venusMicDirectional, null);
         VNCommon.setTextDirection(config.venusView, config.textDirection, null);
+        FontConfig fontConfig = new FontConfig();
+        fontConfig.setWeight(config.fontSizePx);
+        fontConfig.setRowSpace(config.rowSpacePx);
+        fontConfig.setWordSpace(config.wordSpacePx);
+        VNCommon.setFontConfig(config.venusView, fontConfig, null);
     }
 
     private void applyH6DeviceSttConfig(@NonNull DeviceSttConfig config) {
@@ -638,6 +658,7 @@ public class SttSceneService extends Service {
             client.sendSetAudioSourceIndicator(config.audioSourceIndicator, null);
             // client.sendSetMicDirectional(config.venusMicDirectional, null);
             client.sendSetTextDirection(config.textDirection, null);
+            client.sendSetFontConfig(config.fontSizePx, config.rowSpacePx, config.wordSpacePx, null);
             return;
         }
 
@@ -650,6 +671,7 @@ public class SttSceneService extends Service {
         client.sendSetAudioSourceIndicator(config.audioSourceIndicator, null);
         // client.sendSetMicDirectional(config.venusMicDirectional, null);
         client.sendSetTextDirection(config.textDirection, null);
+        client.sendSetFontConfig(config.fontSizePx, config.rowSpacePx, config.wordSpacePx, null);
     }
 
     private void resetListeningHintState() {
@@ -711,6 +733,13 @@ public class SttSceneService extends Service {
         String translateHint = Constants.STT_FUNC_TRANSLATE.equals(func)
                 ? resolveListeningHintTextForTarget(func)
                 : "";
+        ProcessorRuntimeConfig runningConfig = mSelfResolvedConfig;
+        LogUtil.d(TAG + " pushListeningHint"
+                + " func=" + func
+                + " venusView=" + venusView
+                + " isH6=" + isH6BoundDevice()
+                + " src=" + (runningConfig == null ? "null" : runningConfig.getSourceLanguageId())
+                + " tgt=" + (runningConfig == null ? "null" : runningConfig.getTargetLanguageId()));
         VNSttInfo sttInfo = new VNSttInfo();
         sttInfo.setActionType(VNConstant.SttInfo.ActionType.NEW);
         sttInfo.setMsgType(VNConstant.SttInfo.MsgType.HINT);
@@ -744,33 +773,44 @@ public class SttSceneService extends Service {
 
     @NonNull
     private String resolveListeningHintText(@NonNull String sttFunc) {
-        LanguageTag source = SttConfigManager.getInstance().getSourceLanTag(
-                SttConfigManager.getInstance().getEngine(),
-                sttFunc
-        );
-        return source == null ? DEFAULT_LISTENING_HINT_TEXT : sanitizeListeningHint(source.getListeningStr());
+        CapabilityRegistry registry = CapabilityRegistry.getInstance(SttSceneService.this);
+        LanguageCatalog catalog = registry.getLanguageCatalog();
+        ProcessorRuntimeConfig runningConfig = mSelfResolvedConfig;
+        String sourceLanguageId = runningConfig == null ? null : runningConfig.getSourceLanguageId();
+        LanguageInfo info = Bcp47LanguageFallback.findLanguageInfo(catalog, sourceLanguageId);
+        String preferredFallbackId = sourceLanguageId;
+        if (preferredFallbackId == null && runningConfig != null) {
+            preferredFallbackId = runningConfig.getTargetLanguageId();
+        }
+        return info == null
+                ? Bcp47LanguageFallback.resolveFallbackListeningHint(catalog, preferredFallbackId)
+                : sanitizeListeningHint(info.getListeningText(), catalog, preferredFallbackId);
     }
 
     @NonNull
     private String resolveListeningHintTextForTarget(@NonNull String sttFunc) {
-        LanguageTag source = SttConfigManager.getInstance().getSourceLanTag(
-                SttConfigManager.getInstance().getEngine(),
-                sttFunc
-        );
-        if (source == null) {
-            return DEFAULT_LISTENING_HINT_TEXT;
+        if (Constants.STT_FUNC_TRANSCRIBE.equals(sttFunc)) {
+            return "";
         }
-        LanguageTag target = SttConfigManager.getInstance().getTargetLanTag(
-                SttConfigManager.getInstance().getEngine(),
-                sttFunc,
-                source.getTag()
-        );
-        return target == null ? DEFAULT_LISTENING_HINT_TEXT : sanitizeListeningHint(target.getListeningStr());
+        CapabilityRegistry registry = CapabilityRegistry.getInstance(SttSceneService.this);
+        LanguageCatalog catalog = registry.getLanguageCatalog();
+        ProcessorRuntimeConfig runningConfig = mSelfResolvedConfig;
+        String targetLanguageId = runningConfig == null ? null : runningConfig.getTargetLanguageId();
+        String sourceLanguageId = runningConfig == null ? null : runningConfig.getSourceLanguageId();
+        LanguageInfo info = Bcp47LanguageFallback.findLanguageInfo(catalog, targetLanguageId);
+        String preferredFallbackId = targetLanguageId != null ? targetLanguageId : sourceLanguageId;
+        return info == null
+                ? Bcp47LanguageFallback.resolveFallbackListeningHint(catalog, preferredFallbackId)
+                : sanitizeListeningHint(info.getListeningText(), catalog, preferredFallbackId);
     }
 
     @NonNull
-    private String sanitizeListeningHint(@Nullable String text) {
-        return text == null || text.trim().isEmpty() ? DEFAULT_LISTENING_HINT_TEXT : text;
+    private String sanitizeListeningHint(@Nullable String text,
+                                         @NonNull LanguageCatalog catalog,
+                                         @Nullable String preferredFallbackLanguageId) {
+        return text == null || text.trim().isEmpty()
+                ? Bcp47LanguageFallback.resolveFallbackListeningHint(catalog, preferredFallbackLanguageId)
+                : text;
     }
 
     @Nullable
@@ -864,6 +904,9 @@ public class SttSceneService extends Service {
         private final LanguageHint languageHint;
         @NonNull
         private final TextDirection textDirection;
+        private final int fontSizePx;
+        private final int rowSpacePx;
+        private final int wordSpacePx;
 
         private DeviceSttConfig(int venusView,
                                 int venusTextMode,
@@ -871,7 +914,10 @@ public class SttSceneService extends Service {
                                 int audioSourceIndicator,
                                 int venusMicDirectional,
                                 @NonNull LanguageHint languageHint,
-                                @NonNull TextDirection textDirection) {
+                                @NonNull TextDirection textDirection,
+                                int fontSizePx,
+                                int rowSpacePx,
+                                int wordSpacePx) {
             this.venusView = venusView;
             this.venusTextMode = venusTextMode;
             this.transShowMode = transShowMode;
@@ -879,6 +925,9 @@ public class SttSceneService extends Service {
             this.venusMicDirectional = venusMicDirectional;
             this.languageHint = languageHint;
             this.textDirection = textDirection;
+            this.fontSizePx = fontSizePx;
+            this.rowSpacePx = rowSpacePx;
+            this.wordSpacePx = wordSpacePx;
         }
     }
 

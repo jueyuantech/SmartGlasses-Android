@@ -164,29 +164,30 @@
     </integer-array>
     <!-- Prompter FontSize end -->
 
-    <!-- STT engine start -->
-    <string-array name="stt_engine_config_title">
-        <item>"Azure"</item>
-        <item>"AzureWestUS"</item>
-        <item>"AzureSwedenCentral"</item>
-        <item>"AiSpeech"</item>
-        <item>"IFlyTek"</item>
-        <item>"IFlyTekWebAsr"</item>
-        <item>"IFlyTekWebNiuAsr"</item>
-        <item>"IFlyTekWebIatMul"</item>
-        <item>"Mock"</item>
+    <!-- Glasses Font Size (translate/transcribe) start -->
+    <string-array name="glasses_font_size_config_title">
+        <item>@string/title_app_settings_glasses_font_size_level_extra_small</item>
+        <item>@string/title_app_settings_glasses_font_size_level_small</item>
+        <item>@string/title_app_settings_glasses_font_size_level_medium</item>
+        <item>@string/title_app_settings_glasses_font_size_level_large</item>
+        <item>@string/title_app_settings_glasses_font_size_level_extra_large</item>
     </string-array>
 
-    <string-array name="stt_engine_config_key">
-        <item>"Azure"</item>
-        <item>"AzureWestUS"</item>
-        <item>"AzureSwedenCentral"</item>
-        <item>"AiSpeech"</item>
-        <item>"IFlyTek"</item>
-        <item>"IFlyTekWebAsr"</item>
-        <item>"IFlyTekWebNiuAsr"</item>
-        <item>"IFlyTekWebIatMul"</item>
-        <item>"Mock"</item>
+    <integer-array name="glasses_font_size_config_key">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+    </integer-array>
+    <!-- Glasses Font Size (translate/transcribe) end -->
+
+    <!-- Night / Dark mode. Index matches Constants.NIGHT_MODE_*: 0=follow,1=light,2=dark -->
+    <string-array name="night_mode_title">
+        <item>@string/night_mode_follow_system</item>
+        <item>@string/night_mode_light</item>
+        <item>@string/night_mode_dark</item>
     </string-array>
-    <!-- STT engine end -->
+    <!-- Night / Dark mode end -->
+
 </resources>

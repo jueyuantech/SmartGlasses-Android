@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.jueyuantech.glasses.common.Constants;
+import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.util.ByteUtils;
 import com.jueyuantech.glasses.util.ImageUtils;
@@ -180,7 +181,8 @@ public class GalleryActivity extends VenusAppBaseActivity implements View.OnClic
 
     @Override
     protected void notifyVenusEnter() {
-        DeviceManager.getInstance().requestSetView(VNConstant.View.GALLERY, null);
+        DeviceManager.getInstance().requestSetView(VNConstant.View.GALLERY,
+                UserPromptHelper.createSetViewPromptCallback(this, "gallery.notifyVenusEnter"));
     }
 
     @Override

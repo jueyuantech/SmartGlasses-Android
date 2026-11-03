@@ -53,7 +53,8 @@ public class HomeService extends Service {
 
     public static final String ACTION_TOUCHPAD_FLOATING_SHOW = "com.jueyuantech.glasses.ACTION_TOUCHPAD_FLOATING_SHOW";
     public static final String ACTION_TOUCHPAD_FLOATING_HIDE = "com.jueyuantech.glasses.ACTION_TOUCHPAD_FLOATING_HIDE";
-    public static final String ACTION_VNTWIN_FLOATING_SHOW = "com.jueyuantech.glasses.ACTION_VNTWIN_FLOATING_SHOW";
+    public static final String ACTION_SCREEN_CAST_FLOATING_SHOW = "com.jueyuantech.glasses.ACTION_SCREEN_CAST_FLOATING_SHOW";
+    public static final String ACTION_SCREEN_CAST_FLOATING_HIDE = "com.jueyuantech.glasses.ACTION_SCREEN_CAST_FLOATING_HIDE";
 
     private String CHANNEL_ID = "CHANNEL_ID_" + R.string.app_name;
     private String CHANNEL_NAME = "CHANNEL_NAME_" + R.string.app_name;
@@ -130,8 +131,10 @@ public class HomeService extends Service {
                 setTouchpadFloatingEnabled(true);
             } else if (ACTION_TOUCHPAD_FLOATING_HIDE.equals(action)) {
                 setTouchpadFloatingEnabled(false);
-            } else if (ACTION_VNTWIN_FLOATING_SHOW.equals(action)) {
+            } else if (ACTION_SCREEN_CAST_FLOATING_SHOW.equals(action)) {
                 setVnTwinFloatingEnabled(true);
+            } else if (ACTION_SCREEN_CAST_FLOATING_HIDE.equals(action)) {
+                setVnTwinFloatingEnabled(false);
             }
         }
 
@@ -241,6 +244,12 @@ public class HomeService extends Service {
         sendBroadcast(intent);
     }
 
+    private void broadcastScreenCastFloatingState(boolean enabled) {
+        Intent intent = new Intent(Constants.ACTION_SCREEN_CAST_FLOATING_STATE_CHANGED);
+        intent.putExtra(Constants.EXTRA_SCREEN_CAST_FLOATING_ENABLED, enabled);
+        sendBroadcast(intent);
+    }
+
     private boolean canDrawOverlays() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return Settings.canDrawOverlays(this);
@@ -252,23 +261,28 @@ public class HomeService extends Service {
         if (enabled) {
             if (!canDrawOverlays()) {
                 hideVnTwinFloatingView();
+                broadcastScreenCastFloatingState(false);
                 return;
             }
             if (!DeviceManager.getInstance().isBound()
                     || DeviceManager.getInstance().getBoundDeviceModel() != Constants.DEVICE_MODEL_H6) {
                 hideVnTwinFloatingView();
+                broadcastScreenCastFloatingState(false);
                 return;
             }
             if (!DeviceManager.getInstance().isDeviceConnected()) {
                 hideVnTwinFloatingView();
+                broadcastScreenCastFloatingState(false);
                 return;
             }
             if (mVnTwinFloatingView != null && mVnTwinFloatingView.getParent() != null) {
                 return;
             }
             showVnTwinFloatingView();
+            broadcastScreenCastFloatingState(true);
         } else {
             hideVnTwinFloatingView();
+            broadcastScreenCastFloatingState(false);
         }
     }
 
@@ -319,7 +333,7 @@ public class HomeService extends Service {
         VNTwin.setScreenMirrorListener(vnTwinScreenMirrorListener);
         if (!VNTwin.isScreenMirrorRunning()) {
             BluetoothDevice dev = DeviceManager.getInstance().getBoundDevice();
-            VNTwin.startScreenMirror(dev, 540, 440, 8);
+            VNTwin.startScreenMirror(dev);
         }
     }
 

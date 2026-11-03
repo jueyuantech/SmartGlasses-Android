@@ -1,12 +1,12 @@
 package com.jueyuantech.glasses.scene.transcribe;
 
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSCRIBE;
-
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.ImageView;
@@ -22,15 +22,18 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
 
-import com.jueyuantech.glasses.FuncConfigFragment;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.adapter.ChatAdapter;
 import com.jueyuantech.glasses.bean.ChatMessageBean;
-import com.jueyuantech.glasses.bean.LanguageTag;
 import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
+import com.jueyuantech.glasses.scene.speech.config.SpeechConfigFacade;
+import com.jueyuantech.glasses.scene.speech.config.catalog.CapabilityRegistry;
+import com.jueyuantech.glasses.scene.speech.config.catalog.LanguageInfo;
+import com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneController;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneFeatures;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneMessage;
@@ -38,8 +41,10 @@ import com.jueyuantech.glasses.scene.sttcore.SttSceneSnapshot;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneStore;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneUpdate;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneValues;
+import com.jueyuantech.glasses.scene.speech.config.ui.SpeechLanguageConfigFragment;
 import com.jueyuantech.glasses.scene.sttcore.SttSettingsFragment;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.util.AccumulatedDurationTracker;
+import com.jueyuantech.glasses.util.DurationFormatter;
 import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.venussdk.VNConstant;
 import com.jueyuantech.venussdk.VNTwin;
@@ -64,6 +69,7 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
     private View languageSelectRow;
     private TextView toggleBtn;
     private TextView stopBtn;
+    private TextView durationTv;
     private RecyclerView chatRcv;
     private LinearLayoutManager chatLayoutManager;
 
@@ -71,6 +77,29 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
     private ChatAdapter chatAdapter;
     private String sceneMode = SttSceneValues.MODE_DEFAULT_TRANSCRIBE;
     private int actionPendingState = ACTION_PENDING_NONE;
+
+    private final Handler durationTickHandler = new Handler(Looper.getMainLooper());
+    private static final long DURATION_TICK_MS = 1000L;
+    private static final long DURATION_HIDE_AFTER_STOP_MS = 3000L;
+
+    private final Runnable durationTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (durationTv != null) {
+                durationTv.setText(DurationFormatter.formatAuto(SttSceneStore.getInstance().getElapsedMs()));
+            }
+            durationTickHandler.postDelayed(this, DURATION_TICK_MS);
+        }
+    };
+
+    private final Runnable hideDurationRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (durationTv != null) {
+                durationTv.setVisibility(View.GONE);
+            }
+        }
+    };
 
     private final SttSceneStore.UpdateListener sceneUpdateListener = new SttSceneStore.UpdateListener() {
         @Override
@@ -114,6 +143,7 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
         chatLayoutManager = new LinearLayoutManager(this);
         chatRcv.setLayoutManager(chatLayoutManager);
         chatRcv.setAdapter(chatAdapter);
+        durationTv = findViewById(R.id.tv_duration);
         toggleBtn = findViewById(R.id.tv_action_toggle);
         toggleBtn.setOnClickListener(this);
         stopBtn = findViewById(R.id.tv_action_stop);
@@ -152,6 +182,13 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
     }
 
     @Override
+    protected void onDestroy() {
+        durationTickHandler.removeCallbacks(durationTickRunnable);
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
+        super.onDestroy();
+    }
+
+    @Override
     public void onClick(View v) {
         if (v == null) {
             return;
@@ -181,7 +218,6 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
     }
 
     private void initSceneMode() {
-        SttConfigManager.getInstance().setFunc(STT_FUNC_TRANSCRIBE);
         sceneMode = DeviceManager.getInstance().getBoundDeviceModel() == Constants.DEVICE_MODEL_H6
                 ? SttSceneValues.MODE_SINGLE
                 : SttSceneValues.MODE_SINGLE;
@@ -192,17 +228,15 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
 
     private void renderScreen(@NonNull SttSceneSnapshot snapshot) {
         boolean ownSceneEntered = isOwnSceneEntered(snapshot);
-        if (!ownSceneEntered) {
-            SttConfigManager.getInstance().setFunc(STT_FUNC_TRANSCRIBE);
-        }
         String snapshotFunc = snapshot.getFunc();
-        if (ownSceneEntered && STT_FUNC_TRANSCRIBE.equals(snapshotFunc)) {
+        if (ownSceneEntered && Constants.STT_FUNC_TRANSCRIBE.equals(snapshotFunc)) {
             sceneMode = snapshot.getMode() == null ? sceneMode : snapshot.getMode();
         } else {
             initSceneMode();
         }
         titleTv.setText(R.string.func_stt);
         updateConfigSummary();
+        syncDurationUiForSnapshot(snapshot);
         updateActionState(snapshot);
         syncMessagesFromSnapshot(snapshot, true);
     }
@@ -232,6 +266,7 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
                 break;
             case SttSceneUpdate.TYPE_STATE_CHANGED:
                 if (update.getSnapshot() != null) {
+                    applySceneStateTransitionForDuration(update.getSnapshot());
                     updateActionState(update.getSnapshot());
                 }
                 break;
@@ -244,6 +279,90 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
             default:
                 break;
         }
+    }
+
+    private void syncDurationUiForSnapshot(@NonNull SttSceneSnapshot snapshot) {
+        boolean ownScene = isOwnSceneEntered(snapshot);
+        stopDurationTick();
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
+        if (durationTv == null) {
+            return;
+        }
+        if (!ownScene) {
+            durationTv.setVisibility(View.GONE);
+            return;
+        }
+        int state = snapshot.getState();
+        if (state == SttSceneSnapshot.STATE_STARTED) {
+            refreshDurationTextOnce();
+            durationTv.setVisibility(View.VISIBLE);
+            scheduleDurationTick();
+        } else if (state == SttSceneSnapshot.STATE_PAUSED) {
+            refreshDurationTextOnce();
+            durationTv.setVisibility(View.VISIBLE);
+        } else {
+            durationTv.setVisibility(View.GONE);
+        }
+    }
+
+    private void applySceneStateTransitionForDuration(@NonNull SttSceneSnapshot snapshot) {
+        int state = snapshot.getState();
+        boolean ownScene = isOwnSceneEntered(snapshot);
+        if (!ownScene) {
+            stopDurationTick();
+            durationTickHandler.removeCallbacks(hideDurationRunnable);
+            if (durationTv != null) {
+                durationTv.setVisibility(View.GONE);
+            }
+            return;
+        }
+        switch (state) {
+            case SttSceneSnapshot.STATE_STARTED:
+                refreshDurationTextOnce();
+                showDurationVisible();
+                scheduleDurationTick();
+                break;
+            case SttSceneSnapshot.STATE_PAUSED:
+                stopDurationTick();
+                refreshDurationTextOnce();
+                break;
+            case SttSceneSnapshot.STATE_STOPPED:
+                stopDurationTick();
+                refreshDurationTextOnce();
+                scheduleHideDurationAfterStop();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void showDurationVisible() {
+        if (durationTv == null) {
+            return;
+        }
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
+        durationTv.setVisibility(View.VISIBLE);
+    }
+
+    private void stopDurationTick() {
+        durationTickHandler.removeCallbacks(durationTickRunnable);
+    }
+
+    private void scheduleDurationTick() {
+        stopDurationTick();
+        durationTickHandler.postDelayed(durationTickRunnable, DURATION_TICK_MS);
+    }
+
+    private void refreshDurationTextOnce() {
+        if (durationTv == null) {
+            return;
+        }
+        durationTv.setText(DurationFormatter.formatAuto(SttSceneStore.getInstance().getElapsedMs()));
+    }
+
+    private void scheduleHideDurationAfterStop() {
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
+        durationTickHandler.postDelayed(hideDurationRunnable, DURATION_HIDE_AFTER_STOP_MS);
     }
 
     private void applyMessageInsert(@NonNull SttSceneUpdate update) {
@@ -401,9 +520,23 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
 
     private void updateConfigSummary() {
         titleTv.setText(R.string.func_stt);
-        String engine = SttConfigManager.getInstance().getEngine();
-        LanguageTag sourceTag = SttConfigManager.getInstance().getSourceLanTag(engine, STT_FUNC_TRANSCRIBE);
-        currentLanguageTv.setText(sourceTag == null ? getString(R.string.tips_coming) : sourceTag.getTitle());
+        String processorId = SpeechSelectionStore.getCurrentProcessorId(SttSceneValues.OWNER_TRANSCRIBE);
+        ProcessorRuntimeConfig config = SpeechConfigFacade.getInstance(this).resolveProcessorConfig(processorId);
+        String displayText = getString(R.string.tips_coming);
+        if (config.getSourceLanguageId() != null) {
+            LanguageInfo langInfo = CapabilityRegistry.findLanguage(this, config.getSourceLanguageId());
+            if (langInfo != null) {
+                displayText = langInfo.getTitle();
+            }
+        }
+        currentLanguageTv.setTextDirection(View.TEXT_DIRECTION_LTR);
+        currentLanguageTv.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        if (displayText != null) {
+            final char LRI = '\u2066';
+            final char PDI = '\u2069';
+            displayText = LRI + displayText + PDI;
+        }
+        currentLanguageTv.setText(displayText);
     }
 
     private void toggleScene() {
@@ -465,10 +598,10 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
                 this,
                 blockingViewId,
                 this::startSceneEntry,
-                msg -> runOnUiThread(() -> {
+                (code, msg) -> runOnUiThread(() -> {
                     actionPendingState = ACTION_PENDING_NONE;
                     updateActionStateWithoutPauseResume(SttSceneController.getSnapshot(), false, false);
-                    UserPromptHelper.showSetViewFailure(TranscribeActivity.this, "transcribe.setView", -1, msg);
+                    UserPromptHelper.showSetViewFailure(TranscribeActivity.this, "transcribe.setView", code, msg);
                 })
         );
     }
@@ -489,7 +622,6 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_REQUEST_CODE_STT);
             return;
         }
-        SttConfigManager.getInstance().setFunc(STT_FUNC_TRANSCRIBE);
         syncH6CaptureSettings();
         DeviceManager.getInstance().requestSetView(VNConstant.View.TRANSCRIBE, new VNCommonCallBack<Void>() {
             @Override
@@ -506,7 +638,7 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
                 runOnUiThread(() -> {
                     actionPendingState = ACTION_PENDING_NONE;
                     updateActionStateWithoutPauseResume(SttSceneController.getSnapshot(), false, false);
-                    UserPromptHelper.showSetViewFailure(TranscribeActivity.this, "transcribe.setView", -1, msg);
+                    UserPromptHelper.showSetViewFailure(TranscribeActivity.this, "transcribe.setView", code, msg);
                 });
             }
         });
@@ -537,7 +669,7 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
                                 isOwnSceneEntered(SttSceneController.getSnapshot()),
                                 false
                         );
-                        UserPromptHelper.showSetViewFailure(TranscribeActivity.this, "transcribe.setView", -1, msg);
+                        UserPromptHelper.showSetViewFailure(TranscribeActivity.this, "transcribe.setView", code, msg);
                     });
                 }
             });
@@ -609,7 +741,7 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
         if (ownerId != null && !ownerId.isEmpty()) {
             return SttSceneValues.OWNER_TRANSCRIBE.equals(ownerId);
         }
-        return STT_FUNC_TRANSCRIBE.equals(snapshot.getFunc());
+        return Constants.STT_FUNC_TRANSCRIBE.equals(snapshot.getFunc());
     }
 
     private int resolveBlockingViewId(@NonNull SttSceneSnapshot snapshot) {
@@ -629,25 +761,24 @@ public class TranscribeActivity extends AppCompatActivity implements View.OnClic
     }
 
     private void showLanguageConfigDialog() {
-        FuncConfigFragment funcConfigFragment = new FuncConfigFragment();
-        Bundle args = new Bundle();
-        args.putBoolean(FuncConfigFragment.ARG_SHOW_FUNC_SWITCH, false);
-        funcConfigFragment.setArguments(args);
-        funcConfigFragment.setListener(new FuncConfigFragment.Listener() {
+        SpeechLanguageConfigFragment fragment =
+                SpeechLanguageConfigFragment.newInstance(SttSceneValues.OWNER_TRANSCRIBE);
+        fragment.setListener(new SpeechLanguageConfigFragment.Listener() {
             @Override
             public void onDestroyView() {
                 renderScreen(SttSceneController.getSnapshot());
             }
         });
-        funcConfigFragment.show(getSupportFragmentManager(), "transcribeLanguageConfig");
+        fragment.show(getSupportFragmentManager(), "transcribeLanguageConfig");
     }
 
     private void showSettingsDialog() {
-        SttSettingsFragment fragment = new SttSettingsFragment();
+        SttSettingsFragment fragment = SttSettingsFragment.newInstance(SttSceneValues.OWNER_TRANSCRIBE);
         fragment.setListener(new SttSettingsFragment.Listener() {
             @Override
             public void onSettingsChanged() {
                 renderScreen(SttSceneController.getSnapshot());
+                SttSceneController.reapplyDeviceConfig(TranscribeActivity.this);
             }
         });
         fragment.show(getSupportFragmentManager(), "transcribeSettings");

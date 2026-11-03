@@ -35,4 +35,12 @@ public interface FASystemIndListener {
 
     default void onTouchEvent(int event) {
     }
+
+    /**
+     * H6 磁吸配件（耳机等）插拔被动上报。
+     * 对应 SystemInd cmd = "onAttachmentTypeChanged"，data = {"attachmentSide":uint8,"attachmentType":uint8}。
+     * attachmentSide: 0=主侧(右) 1=从侧(左)；attachmentType: 0=无附件 1=眼镜盒 2=外接电源 3=扬声器(耳机)。
+     */
+    default void onAttachmentStateChanged(int attachmentSide, int attachmentType) {
+    }
 }

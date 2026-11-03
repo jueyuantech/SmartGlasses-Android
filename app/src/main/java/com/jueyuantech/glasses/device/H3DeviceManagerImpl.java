@@ -248,6 +248,20 @@ class H3DeviceManagerImpl implements IDeviceManagerImpl {
     }
 
     @Override
+    public void setDisplayPosition(int position, VNCommonCallBack<Void> callback) {
+        if (callback != null) {
+            callback.onError(FAErrorCodes.BIZ_UNSUPPORTED, "setDisplayPosition is not supported on H3");
+        }
+    }
+
+    @Override
+    public void getDisplayPosition(VNCommonCallBack<Integer> callback) {
+        if (callback != null) {
+            callback.onError(FAErrorCodes.BIZ_UNSUPPORTED, "getDisplayPosition is not supported on H3");
+        }
+    }
+
+    @Override
     public void setHeadGestureConfig(HeadGestureConfig config, VNCommonCallBack<Void> callback) {
         VNCommon.setHeadGestureConfig(config, callback);
     }
@@ -300,6 +314,13 @@ class H3DeviceManagerImpl implements IDeviceManagerImpl {
     }
 
     @Override
+    public void setScreenOnScope(int scope, VNCommonCallBack<Void> callback) {
+        if (callback != null) {
+            callback.onError(FAErrorCodes.BIZ_UNSUPPORTED, "setScreenOnScope is not supported on H3");
+        }
+    }
+
+    @Override
     public void sendKeepAlive() {
         VNCommon.sendKeepAlive();
     }
@@ -342,6 +363,20 @@ class H3DeviceManagerImpl implements IDeviceManagerImpl {
     @Override
     public void setNotificationEnabled(int enabled, VNCommonCallBack<Void> callback) {
         VNCommon.setNotificationEnabled(enabled, callback);
+    }
+
+    @Override
+    public void getImuDoubleTapEnabled(VNCommonCallBack<Integer> callback) {
+        if (callback != null) {
+            callback.onError(FAErrorCodes.BIZ_UNSUPPORTED, "imuDoubleTapEnabled is not supported on H3");
+        }
+    }
+
+    @Override
+    public void setImuDoubleTapEnabled(int enabled, VNCommonCallBack<Void> callback) {
+        if (callback != null) {
+            callback.onError(FAErrorCodes.BIZ_UNSUPPORTED, "imuDoubleTapEnabled is not supported on H3");
+        }
     }
 
     @Override

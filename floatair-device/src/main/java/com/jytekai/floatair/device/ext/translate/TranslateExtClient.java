@@ -23,6 +23,7 @@ public class TranslateExtClient {
     public static final String CMD_SET_TEXT_DIRECTION = "setTextDirection";
     public static final String CMD_SET_STATE = "setState";
     public static final String CMD_UPDATE_STT_INFO = "updateSttInfo";
+    public static final String CMD_SET_FONT_CONFIG = "setFontConfig";
 
     private static final String APP_NAME = "translate";
     private static final FloatairApp TRANSLATE_APP =
@@ -101,6 +102,14 @@ public class TranslateExtClient {
             return false;
         }
         return appClient.sendBizPacketUnreliable(null, CMD_UPDATE_STT_INFO, sttInfo);
+    }
+
+    public void sendSetFontConfig(int textSizePx, int rowSpacePx, int wordSpacePx, @Nullable RequestCallback<Object> callback) {
+        Map<String, Object> config = new HashMap<>();
+        config.put("weight", textSizePx);
+        config.put("rowSpace", rowSpacePx);
+        config.put("wordSpace", wordSpacePx);
+        sendTypedCommand(CMD_SET_FONT_CONFIG, config, callback);
     }
 
     private void sendTypedCommand(String cmd, @Nullable Object requestData, @Nullable RequestCallback<Object> callback) {

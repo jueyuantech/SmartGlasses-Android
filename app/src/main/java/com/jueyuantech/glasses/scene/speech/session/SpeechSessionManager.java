@@ -35,9 +35,12 @@ import java.util.UUID;
 public final class SpeechSessionManager implements SpeechService {
     private static volatile SpeechSessionManager instance;
     private final Context appContext;
+    // 采集期间持有音频焦点，暂停后台音乐；会话关闭时释放。
+    private final SpeechAudioFocusManager audioFocusManager;
 
     private SpeechSessionManager(@NonNull Context context) {
         this.appContext = context.getApplicationContext();
+        this.audioFocusManager = new SpeechAudioFocusManager(appContext);
     }
 
     @NonNull
@@ -64,12 +67,16 @@ public final class SpeechSessionManager implements SpeechService {
             for (AudioToTextProcessor processor : processors) {
                 processor.stop();
             }
+            // 停止采集后释放音频焦点，让后台音乐恢复播放。
+            audioFocusManager.release();
             callback.onSessionClosed(sessionId);
         });
         callback.onSessionStarted(sessionId);
         for (AudioToTextProcessor processor : processors) {
             processor.start();
         }
+        // 开始采集前请求暂时性音频焦点，暂停后台音乐，避免背景声串入录音。
+        audioFocusManager.acquire();
         captureProvider.start(new CaptureCallback() {
             @Override
             public void onCaptureStarted(@NonNull List<AudioChannelDescriptor> channels) {

@@ -153,16 +153,20 @@
                             android:text="@string/prompter_content_hint" />
                     </ScrollView>
 
-                    <View
-                        android:id="@+id/v_preview_visible_window"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_gravity="center_vertical"
-                        android:layout_marginHorizontal="12dp"
-                        android:background="@drawable/bg_prompter_preview_visible_window"
-                        android:clickable="false"
-                        android:focusable="false"
-                        android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/tv_preview_start_line_hint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginEnd="16dp"
+                        android:background="@drawable/bg_btn_normal"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="3dp"
+                        android:textColor="@color/white"
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        tools:ignore="RtlCompat" />
                 </FrameLayout>
 
                 <LinearLayout

@@ -1,16 +1,13 @@
 package com.jueyuantech.glasses.stt.engin.aispeech;
 
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSCRIBE;
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSLATE;
-
+import android.content.Context;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 
 import com.alibaba.fastjson.JSONObject;
 import com.google.gson.Gson;
-import com.jueyuantech.glasses.bean.LanguageTag;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
 import com.jueyuantech.glasses.stt.engin.SttEngine;
 import com.jueyuantech.glasses.stt.engin.aispeech.bean.AudioBean;
 import com.jueyuantech.glasses.stt.engin.aispeech.bean.LasrBean;
@@ -53,37 +50,19 @@ public class AiSpeechStt extends SttEngine {
 
     private long segmentId = 0;
 
-    public AiSpeechStt(String func) {
-        isTrans = STT_FUNC_TRANSLATE.equals(func);
+    public AiSpeechStt(Context context, @NonNull ProcessorRuntimeConfig config) {
+        String processorId = config.getProcessorId();
+        isTrans = processorId != null && processorId.contains("translate");
 
         if (isTrans) {
-            LanguageTag translateSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSLATE
-            );
-            if (null != translateSource) {
-                translateSourceKey = translateSource.getTag();
-
-                LanguageTag translateTarget = SttConfigManager.getInstance().getTargetLanTag(
-                        SttConfigManager.getInstance().getEngine(),
-                        STT_FUNC_TRANSLATE,
-                        translateSource.getTag()
-                );
-                if (null != translateTarget) {
-                    translateTargetKey = translateTarget.getTag();
-                }
-            }
+            translateSourceKey = config.getSourceVendorTag() != null ? config.getSourceVendorTag() : "";
+            translateTargetKey = config.getTargetVendorTag() != null ? config.getTargetVendorTag() : "";
         } else {
-            LanguageTag transcribeSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSCRIBE
-            );
-            if (null != transcribeSource) {
-                transcribeSourceKey = transcribeSource.getTag();
-            }
+            transcribeSourceKey = config.getSourceVendorTag() != null ? config.getSourceVendorTag() : "";
         }
 
         mEndBytes = new byte[]{};
+        applyLanguageHintsFromConfig(context, config);
     }
 
     @Override

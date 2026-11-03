@@ -12,13 +12,11 @@ public final class SpeechConfigFacade {
     private static volatile SpeechConfigFacade instance;
 
     private final CapabilityRegistry capabilityRegistry;
-    private final SpeechSelectionStore selectionStore;
     private final ProcessorRuntimeConfigResolver runtimeConfigResolver;
 
     private SpeechConfigFacade(@NonNull Context context) {
         capabilityRegistry = CapabilityRegistry.getInstance(context.getApplicationContext());
-        selectionStore = new SpeechSelectionStore();
-        runtimeConfigResolver = new ProcessorRuntimeConfigResolver(capabilityRegistry, selectionStore, new DefaultLanguagePolicy());
+        runtimeConfigResolver = new ProcessorRuntimeConfigResolver(capabilityRegistry, new DefaultLanguagePolicy());
     }
 
     @NonNull
@@ -40,7 +38,14 @@ public final class SpeechConfigFacade {
 
     @NonNull
     public ProcessorRuntimeConfig resolveProcessorConfig(@NonNull String processorId) {
-        return runtimeConfigResolver.resolve(processorId);
+        ProcessorRuntimeConfig config = runtimeConfigResolver.resolve(processorId);
+        if (config.getSourceLanguageId() == null) {
+            String fallbackId = processorId != null && processorId.toLowerCase().contains("translate")
+                    ? "azure.audio.translate"
+                    : "azure.audio.transcribe";
+            config = runtimeConfigResolver.resolve(fallbackId);
+        }
+        return config;
     }
 
     @NonNull
@@ -51,7 +56,7 @@ public final class SpeechConfigFacade {
     }
 
     public void saveSelection(@NonNull String processorId, @NonNull String sourceLanguageId, String targetLanguageId) {
-        selectionStore.saveSelection(processorId, new LanguageSelection(sourceLanguageId, targetLanguageId));
+        SpeechSelectionStore.saveSelection(processorId, new LanguageSelection(sourceLanguageId, targetLanguageId));
     }
 }
 

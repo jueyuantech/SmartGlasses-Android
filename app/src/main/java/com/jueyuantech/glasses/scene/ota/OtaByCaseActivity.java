@@ -2,7 +2,6 @@ package com.jueyuantech.glasses.scene.ota;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -17,6 +16,8 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -42,13 +43,19 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
 import com.jueyuantech.glasses.FirmwareUpdateNoticeManager;
 import com.jueyuantech.glasses.HomeActivity;
 import com.jueyuantech.glasses.R;
-import com.jueyuantech.glasses.net.bean.v1.LatestFwInfoV1;
+import com.jueyuantech.glasses.common.UserPromptHelper;
+import com.jueyuantech.glasses.net.HttpRequestV1;
+import com.jueyuantech.glasses.net.OkHttpException;
+import com.jueyuantech.glasses.net.RequestParams;
+import com.jueyuantech.glasses.net.ResponseDownloadCallback;
+import com.jueyuantech.glasses.net.bean.v2.LatestFwInfoV2;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.glasses.util.VersionUtil;
@@ -72,7 +79,9 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     private static final long H6_RETRY_DELAY_MS = 1200L;
     private static final long H6_EXIT_GRACE_MS = 5000L;
     private static final long H6_BATTERY_CHECK_TIMEOUT_MS = 10_000L;
-    private static final long H6_BATTERY_CHECK_FRESH_TIMEOUT_MS = 3_000L;
+    private static final long H6_BATTERY_CHECK_FRESH_TIMEOUT_MS = 30_000L;
+    /** 眼镜盒电量低于 OTA 阈值停留期间，主动查询电量的轮询间隔 */
+    private static final long BATTERY_LOW_POLL_INTERVAL_MS = 30_000L;
 
     private static final int H6_STATE_IDLE = 0;
     private static final int H6_STATE_CONNECTING = 1;
@@ -89,6 +98,16 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     private static final int H6_STATE_CHECK_LEG_COMM = 12;
     private static final int H6_STATE_OTA_RUNNING_LEFT = 13;
     private static final int H6_STATE_OTA_RUNNING_RIGHT = 14;
+    private static final int H6_STATE_QUERY_NAND_BEFORE_UPLOAD = 15;
+
+    /** 步进条位置：{@link #STEP_NOT_STARTED} 表示固件尚未下载，全部步骤置灰。 */
+    private static final int STEP_NOT_STARTED = 0;
+    private static final int STEP_DOWNLOAD = 1;
+    private static final int STEP_CONNECT_CASE = 2;
+    private static final int STEP_TRANSFER = 3;
+    private static final int STEP_WRITE = 4;
+
+    private static final long H6_NAND_QUERY_TIMEOUT_MS = 30_000L;
 
     private static final int H6_BATTERY_CHECK_TARGET_NONE = 0;
     private static final int H6_BATTERY_CHECK_TARGET_UPLOAD = 1;
@@ -104,19 +123,22 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     private Button mDownloadBtn;
     private Button mUpgradeBtn;
     private TextView mReselectCaseTv;
-    private TextView mVersionNameTv;
-    private TextView mVersionInfoTv;
     private TextView mProgressTv;
     private SeekBar mProgressSkb;
     private RelativeLayout mDebugButtonsContainerRl;
 
+    private ImageView mOtaStep1Icon, mOtaStep2Icon, mOtaStep3Icon, mOtaStep4Icon;
+    private TextView mOtaStep1Label, mOtaStep2Label, mOtaStep3Label, mOtaStep4Label;
+    private View mOtaLine1, mOtaLine2, mOtaLine3;
+    private TextView mOtaStageDescTv;
+    private TextView mOtaKeepHintTv;
+    private boolean mDownloadInProgress = false;
+
     private String filePath;
     @Nullable
-    private LatestFwInfoV1 fwInfoV1;
+    private LatestFwInfoV2 fwInfoV2;
     private int mCurType = OTA_TYPE_1;
     private boolean mNeedLegInCaseCheck = true;
-    @NonNull
-    private String defaultVersionInfoText = "";
 
     private final List<BluetoothDevice> scannedDevices = new ArrayList<>();
     @Nullable
@@ -127,6 +149,8 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     private AlertDialog scanDialog;
     @Nullable
     private BaseAdapter scanDialogAdapter;
+    @Nullable
+    private TextView scanEmptyHint;
     private int dialogCheckedIndex = -1;
     private boolean scanning;
     private boolean pendingScanAfterBluetoothEnable;
@@ -166,6 +190,27 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         }
     };
 
+    /** 眼镜盒电量低于阈值时，周期性主动查询电量，充够后自动恢复可升级 */
+    private final Runnable batteryLowPollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (h6State != H6_STATE_WAIT_BOX_INFO) {
+                return;
+            }
+            OtaByCaseService.sendAction(OtaByCaseActivity.this, OtaByCaseService.ACTION_QUERY_BOX);
+            mainHandler.postDelayed(this, BATTERY_LOW_POLL_INTERVAL_MS);
+        }
+    };
+
+    private void startBatteryLowPolling() {
+        mainHandler.removeCallbacks(batteryLowPollRunnable);
+        mainHandler.postDelayed(batteryLowPollRunnable, BATTERY_LOW_POLL_INTERVAL_MS);
+    }
+
+    private void stopBatteryLowPolling() {
+        mainHandler.removeCallbacks(batteryLowPollRunnable);
+    }
+
     private int h6LegCommCheckTarget = H6_LEG_COMM_CHECK_TARGET_NONE;
     private long h6LegCommCheckRequestedAtMs;
     @Nullable
@@ -185,6 +230,20 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         }
     };
 
+    private long h6NandQueryRequestedAtMs;
+    private boolean skipUploadDialogShown;
+    @Nullable
+    private AlertDialog skipUploadDialog;
+    private final Runnable h6NandQueryTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (h6State != H6_STATE_QUERY_NAND_BEFORE_UPLOAD) {
+                return;
+            }
+            exitNandQueryToStartUpload(null);
+        }
+    };
+
     private final android.os.Handler mainHandler = new android.os.Handler();
     private final ActivityResultLauncher<Intent> enableBluetoothLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -200,6 +259,12 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         @Override
         public void run() {
             stopScanIfRunning();
+            if (scannedDevices.isEmpty()) {
+                TextView hint = scanEmptyHint;
+                if (hint != null) {
+                    hint.setText(R.string.ota_dialog_no_case_found);
+                }
+            }
         }
     };
     private final Runnable h6ExitCompletionFallback = new Runnable() {
@@ -258,11 +323,23 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         mDownloadBtn = findViewById(R.id.btn_download);
         mUpgradeBtn = findViewById(R.id.btn_upgrade);
         mReselectCaseTv = findViewById(R.id.tv_reselect_case);
-        mVersionNameTv = findViewById(R.id.tv_version_name);
-        mVersionInfoTv = findViewById(R.id.tv_version_info);
         mProgressTv = findViewById(R.id.tv_progress);
         mProgressSkb = findViewById(R.id.skb_progress);
         mDebugButtonsContainerRl = findViewById(R.id.rl_container_debug_buttons);
+
+        mOtaStep1Icon = findViewById(R.id.iv_ota_step1_icon);
+        mOtaStep2Icon = findViewById(R.id.iv_ota_step2_icon);
+        mOtaStep3Icon = findViewById(R.id.iv_ota_step3_icon);
+        mOtaStep4Icon = findViewById(R.id.iv_ota_step4_icon);
+        mOtaStep1Label = findViewById(R.id.tv_ota_step1_label);
+        mOtaStep2Label = findViewById(R.id.tv_ota_step2_label);
+        mOtaStep3Label = findViewById(R.id.tv_ota_step3_label);
+        mOtaStep4Label = findViewById(R.id.tv_ota_step4_label);
+        mOtaLine1 = findViewById(R.id.v_ota_line1);
+        mOtaLine2 = findViewById(R.id.v_ota_line2);
+        mOtaLine3 = findViewById(R.id.v_ota_line3);
+        mOtaStageDescTv = findViewById(R.id.tv_ota_stage_desc);
+        mOtaKeepHintTv = findViewById(R.id.tv_ota_keep_hint);
 
         mBackIv.setOnClickListener(this);
         mDownloadBtn.setOnClickListener(this);
@@ -293,12 +370,14 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         stopScanIfRunning();
         cancelBatteryCheckIfAny();
         cancelLegCommCheckIfAny();
+        stopBatteryLowPolling();
     }
 
     @Override
     protected void onDestroy() {
         stopScanIfRunning();
         cancelBatteryCheckIfAny();
+        stopBatteryLowPolling();
         mainHandler.removeCallbacks(h6ExitCompletionFallback);
         super.onDestroy();
     }
@@ -327,12 +406,12 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             return;
         }
         if (id == R.id.btn_download) {
-            LatestFwInfoV1.PkgConfigDTO pkgConfig = getFirstPkgConfig();
-            if (pkgConfig == null) {
+            LatestFwInfoV2.PackageDTO byCasePackage = getByCasePackage();
+            if (byCasePackage == null) {
                 ToastUtil.toast(getApplicationContext(), getString(R.string.ota_toast_fw_config_empty));
                 return;
             }
-            downloadFirmware(pkgConfig);
+            downloadFirmware(byCasePackage);
             return;
         }
         if (id == R.id.tv_reselect_case) {
@@ -374,16 +453,9 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         mCurType = intent.getIntExtra("ota_type", OTA_TYPE_1);
         mNeedLegInCaseCheck = intent.getBooleanExtra("need_leg_in_case_check", true);
         if (mCurType == OTA_TYPE_1) {
-            fwInfoV1 = getSerializableExtraCompat(intent, "ota_fw_info", LatestFwInfoV1.class);
-            if (fwInfoV1 != null) {
-                mVersionNameTv.setText(VersionUtil.formatFwInfoVersion(fwInfoV1, false));
-                mVersionInfoTv.setText(fwInfoV1.getVerDesc());
-                defaultVersionInfoText = fwInfoV1.getVerDesc() == null ? "" : fwInfoV1.getVerDesc();
-            }
+            fwInfoV2 = getSerializableExtraCompat(intent, "ota_fw_info_v2", LatestFwInfoV2.class);
         } else if (mCurType == OTA_TYPE_3) {
             filePath = intent.getStringExtra("filePath");
-            mVersionInfoTv.setText(R.string.ota_progress_local_upgrade);
-            defaultVersionInfoText = getString(R.string.ota_progress_local_upgrade);
         }
 
         if (TextUtils.isEmpty(filePath)) {
@@ -392,6 +464,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             mDownloadBtn.setText(R.string.ota_start_download);
             mUpgradeBtn.setVisibility(View.GONE);
             updateProgress(0, getString(R.string.ota_toast_download_pkg_first));
+            updateStepperUi();
             return;
         }
 
@@ -399,18 +472,12 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             updateProgress(0, getString(R.string.ota_progress_pkg_ready));
         }
         updateButtons();
+        updateStepperUi();
     }
 
     @Nullable
-    private LatestFwInfoV1.PkgConfigDTO getFirstPkgConfig() {
-        if (fwInfoV1 == null) {
-            return null;
-        }
-        List<LatestFwInfoV1.PkgConfigDTO> pkgConfigList = fwInfoV1.getPkgConfig();
-        if (pkgConfigList == null || pkgConfigList.isEmpty()) {
-            return null;
-        }
-        return pkgConfigList.get(0);
+    private LatestFwInfoV2.PackageDTO getByCasePackage() {
+        return fwInfoV2 == null ? null : fwInfoV2.getByCasePackage();
     }
 
     private void handlePrimaryAction() {
@@ -460,7 +527,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void showPrepareDialog() {
-        new AlertDialog.Builder(this)
+    AlertDialog alertDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.ota_dialog_start_upgrade_title)
                 .setMessage(R.string.ota_dialog_prepare_message)
                 .setNegativeButton(R.string.ota_processing_negative, null)
@@ -470,7 +537,9 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
                         startScanFlow();
                     }
                 })
-                .show();
+        .create();
+        alertDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private void startScanFlow() {
@@ -579,6 +648,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
                 handleScanDialogDismissed();
                 scanDialog = null;
                 scanDialogAdapter = null;
+                scanEmptyHint = null;
             }
         });
         scanDialog = dialog;
@@ -592,10 +662,25 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
                     dialogAdapter.notifyDataSetChanged();
                 }
             });
+            int fixedContentHeight = dpToPx(3 * 76);
             ViewGroup.LayoutParams params = listView.getLayoutParams();
-            params.height = dpToPx(Math.min(Math.max(scannedDevices.size(), 3), 5) * 76);
+            params.height = fixedContentHeight;
             listView.setLayoutParams(params);
             listView.setDividerHeight(dpToPx(2));
+            listView.setPadding(dpToPx(12), 0, dpToPx(12), 0);
+
+            TextView emptyHint = new TextView(OtaByCaseActivity.this);
+            emptyHint.setText(R.string.ota_dialog_scanning_hint);
+            emptyHint.setGravity(Gravity.CENTER);
+            emptyHint.setPadding(dpToPx(24), 0, dpToPx(24), 0);
+            ViewGroup emptyParent = (ViewGroup) listView.getParent();
+            if (emptyParent != null) {
+                emptyParent.addView(emptyHint, new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        fixedContentHeight));
+            }
+            scanEmptyHint = emptyHint;
+            listView.setEmptyView(emptyHint);
         }
         if (dialog.getWindow() != null) {
             WindowManager.LayoutParams lp = dialog.getWindow().getAttributes();
@@ -625,17 +710,23 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void startUpload() {
-        if (h6State == H6_STATE_UPLOADING) {
+        if (h6State == H6_STATE_UPLOADING || h6State == H6_STATE_QUERY_NAND_BEFORE_UPLOAD) {
+            return;
+        }
+        if (TextUtils.isEmpty(filePath)) {
+            ToastUtil.toast(getApplicationContext(), getString(R.string.ota_toast_download_pkg_first));
             return;
         }
         if (latestCaseSnapshot == null || !latestCaseSnapshot.connected) {
             ToastUtil.toast(getApplicationContext(), getString(R.string.ota_toast_case_not_connected));
             return;
         }
-        h6State = H6_STATE_UPLOADING;
-        updateProgress(0, getString(R.string.ota_progress_uploading_pkg));
-        updateButtons();
-        OtaByCaseService.sendAction(this, OtaByCaseService.ACTION_UPLOAD_START);
+        File pkgFile = new File(filePath);
+        if (!pkgFile.isFile() || pkgFile.length() <= 0) {
+            ToastUtil.toast(getApplicationContext(), getString(R.string.ota_toast_pkg_unavailable));
+            return;
+        }
+        beginNandQueryBeforeUpload();
     }
 
     private void startFormalUpgrade() {
@@ -680,7 +771,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void promptReselectCase() {
-        new AlertDialog.Builder(this)
+        AlertDialog alertDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.ota_dialog_reselect_case_title)
                 .setMessage(R.string.ota_dialog_reselect_case_message)
                 .setNegativeButton(R.string.ota_processing_negative, null)
@@ -690,7 +781,9 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
                         restartSessionForReselect();
                     }
                 })
-                .show();
+                .create();
+        alertDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private void restartSessionForReselect() {
@@ -726,6 +819,9 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void handleSnapshot(@NonNull CaseOtaStore.Snapshot snapshot) {
+        if (!snapshot.connected) {
+            stopBatteryLowPolling();
+        }
         if (isBatteryCheckState(h6State)) {
             if (!snapshot.connected) {
                 cancelBatteryCheckIfAny();
@@ -766,6 +862,25 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             boolean rightOk = !TextUtils.isEmpty(snapshot.rightBtAddress);
             if (leftOk && rightOk) {
                 completeLegCommCheck();
+                return;
+            }
+            return;
+        }
+        if (h6State == H6_STATE_QUERY_NAND_BEFORE_UPLOAD) {
+            if (!snapshot.connected) {
+                cancelNandQueryIfAny();
+                return;
+            }
+            if (!TextUtils.isEmpty(snapshot.error)) {
+                exitNandQueryToStartUpload(null);
+                return;
+            }
+            boolean nameReady = !TextUtils.isEmpty(snapshot.nandFirmwareZipName);
+            boolean sizeReady = snapshot.nandFirmwareZipSize >= 0;
+            boolean snapshotFresh = snapshot.updatedAtMs <= 0
+                    || snapshot.updatedAtMs >= h6NandQueryRequestedAtMs - 500L;
+            if (nameReady && sizeReady && snapshotFresh) {
+                handleNandQueryResult(snapshot);
                 return;
             }
             return;
@@ -941,6 +1056,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             return;
         }
         if (snapshot.boxBattery < 0) {
+            stopBatteryLowPolling();
             h6State = H6_STATE_WAIT_BOX_INFO;
             updateProgress(0, getString(R.string.ota_progress_reading_case_info));
             updateButtons();
@@ -951,8 +1067,10 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             updateProgress(0, getString(R.string.ota_progress_case_battery_low_format,
                     snapshot.boxBattery, MIN_CASE_BATTERY_LEVEL_FOR_OTA));
             updateButtons();
+            startBatteryLowPolling();
             return;
         }
+        stopBatteryLowPolling();
         h6State = H6_STATE_READY_UPLOAD;
         String chargingStr = snapshot.boxCharging
                 ? getString(R.string.ota_progress_charging_yes)
@@ -964,6 +1082,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
 
     private void handleErrorSnapshot(@NonNull CaseOtaStore.Snapshot snapshot) {
         String error = snapshot.error;
+        stopBatteryLowPolling();
         if (isOtaRunningState(h6State) || h6State == H6_STATE_OTA_FAILED) {
             h6State = H6_STATE_OTA_FAILED;
             h6ExitRequested = false;
@@ -1267,9 +1386,135 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         }
     }
 
+    private void cancelNandQueryIfAny() {
+        dismissSkipUploadDialogIfAny();
+        if (h6State != H6_STATE_QUERY_NAND_BEFORE_UPLOAD) {
+            return;
+        }
+        mainHandler.removeCallbacks(h6NandQueryTimeoutRunnable);
+        h6State = H6_STATE_READY_UPLOAD;
+        updateButtons();
+    }
+
+    private void dismissSkipUploadDialogIfAny() {
+        AlertDialog dialog = skipUploadDialog;
+        if (dialog != null && dialog.isShowing()) {
+            try {
+                dialog.dismiss();
+            } catch (Exception ignored) {
+            }
+        }
+        skipUploadDialog = null;
+    }
+
+    private void beginNandQueryBeforeUpload() {
+        dismissSkipUploadDialogIfAny();
+        skipUploadDialogShown = false;
+        h6State = H6_STATE_QUERY_NAND_BEFORE_UPLOAD;
+        updateProgress(0, getString(R.string.ota_progress_querying_nand_before_upload));
+        updateButtons();
+        h6NandQueryRequestedAtMs = System.currentTimeMillis();
+        mainHandler.removeCallbacks(h6NandQueryTimeoutRunnable);
+        mainHandler.postDelayed(h6NandQueryTimeoutRunnable, H6_NAND_QUERY_TIMEOUT_MS);
+        OtaByCaseService.sendAction(this, OtaByCaseService.ACTION_QUERY_NAND);
+    }
+
+    private void exitNandQueryToStartUpload(@Nullable String toastMessage) {
+        if (h6State != H6_STATE_QUERY_NAND_BEFORE_UPLOAD) {
+            return;
+        }
+        mainHandler.removeCallbacks(h6NandQueryTimeoutRunnable);
+        dismissSkipUploadDialogIfAny();
+        skipUploadDialogShown = false;
+        h6State = H6_STATE_UPLOADING;
+        updateProgress(0, getString(R.string.ota_progress_uploading_pkg));
+        updateButtons();
+        if (!TextUtils.isEmpty(toastMessage)) {
+            ToastUtil.toast(getApplicationContext(), toastMessage);
+        }
+        OtaByCaseService.sendAction(this, OtaByCaseService.ACTION_UPLOAD_START);
+    }
+
+    private void exitNandQueryToResumeUpload() {
+        if (h6State != H6_STATE_QUERY_NAND_BEFORE_UPLOAD) {
+            return;
+        }
+        mainHandler.removeCallbacks(h6NandQueryTimeoutRunnable);
+        dismissSkipUploadDialogIfAny();
+        skipUploadDialogShown = false;
+        h6State = H6_STATE_UPLOADING;
+        updateProgress(100, getString(R.string.ota_progress_user_skip_upload_waiting_verify));
+        updateButtons();
+        OtaByCaseService.sendAction(this, OtaByCaseService.ACTION_UPLOAD_START_RESUME);
+    }
+
+    private boolean matchZipWithSnapshot(@NonNull CaseOtaStore.Snapshot snapshot) {
+        if (TextUtils.isEmpty(filePath)) {
+            return false;
+        }
+        File localFile = new File(filePath);
+        if (!localFile.isFile() || localFile.length() <= 0) {
+            return false;
+        }
+        String localName = localFile.getName();
+        long localSize = localFile.length();
+        boolean nameMatch = TextUtils.equals(localName, snapshot.nandFirmwareZipName);
+        boolean sizeMatch = snapshot.nandFirmwareZipSize > 0 && snapshot.nandFirmwareZipSize == localSize;
+        return nameMatch && sizeMatch;
+    }
+
+    private void handleNandQueryResult(@NonNull CaseOtaStore.Snapshot snapshot) {
+        if (skipUploadDialogShown) {
+            return;
+        }
+        if (matchZipWithSnapshot(snapshot)) {
+            showSkipUploadDialog();
+        } else {
+            exitNandQueryToStartUpload(null);
+        }
+    }
+
+    private void showSkipUploadDialog() {
+        if (skipUploadDialogShown) {
+            return;
+        }
+        dismissSkipUploadDialogIfAny();
+        skipUploadDialogShown = true;
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setMessage(getString(R.string.ota_dialog_skip_upload_message));
+        builder.setNegativeButton(R.string.ota_dialog_skip_upload_negative, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                dismissSkipUploadDialogIfAny();
+                exitNandQueryToStartUpload(null);
+            }
+        });
+        builder.setPositiveButton(R.string.ota_dialog_skip_upload_positive, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                dismissSkipUploadDialogIfAny();
+                exitNandQueryToResumeUpload();
+            }
+        });
+        builder.setCancelable(false);
+        AlertDialog alertDialog = builder.create();
+        skipUploadDialog = alertDialog;
+        alertDialog.show();
+        if (alertDialog.getWindow() != null) {
+            WindowManager.LayoutParams lp = alertDialog.getWindow().getAttributes();
+            lp.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.8f);
+            lp.gravity = Gravity.CENTER;
+            alertDialog.getWindow().setAttributes(lp);
+        }
+    }
+
     private void resetLocalFlagsForNewSession() {
         cancelBatteryCheckIfAny();
         cancelLegCommCheckIfAny();
+        cancelNandQueryIfAny();
+        stopBatteryLowPolling();
+        dismissSkipUploadDialogIfAny();
+        skipUploadDialogShown = false;
         h6Completed = false;
         h6BoxInfoRequested = false;
         h6ExitRequested = false;
@@ -1304,6 +1549,8 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             mDownloadBtn.setText(R.string.ota_start_download);
             mUpgradeBtn.setVisibility(View.GONE);
             mReselectCaseTv.setVisibility(View.GONE);
+            mOtaKeepHintTv.setVisibility(View.GONE);
+            updateStepperUi();
             return;
         }
 
@@ -1349,11 +1596,19 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
                 mReselectCaseTv.setVisibility(View.VISIBLE);
                 mReselectCaseTv.setEnabled(false);
                 break;
+            case H6_STATE_QUERY_NAND_BEFORE_UPLOAD:
+                mUpgradeBtn.setEnabled(false);
+                mUpgradeBtn.setText(R.string.ota_btn_querying_case_pkg);
+                mDownloadBtn.setVisibility(View.GONE);
+                mReselectCaseTv.setVisibility(View.VISIBLE);
+                mReselectCaseTv.setEnabled(false);
+                break;
             case H6_STATE_UPLOADING:
                 mUpgradeBtn.setEnabled(false);
                 mUpgradeBtn.setText(R.string.ota_btn_uploading);
                 mDownloadBtn.setVisibility(View.GONE);
                 mReselectCaseTv.setVisibility(View.GONE);
+                mOtaKeepHintTv.setVisibility(View.VISIBLE);
                 break;
             case H6_STATE_WAIT_ZIP_PREPARE:
                 mUpgradeBtn.setEnabled(false);
@@ -1416,12 +1671,114 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
                 mReselectCaseTv.setVisibility(View.GONE);
                 break;
         }
+        updateStepperUi();
     }
 
     private void updateProgress(int progress, @NonNull String message) {
         mProgressSkb.setProgress(Math.max(0, Math.min(100, progress)));
         mProgressTv.setText(message);
-        mVersionInfoTv.setText(defaultVersionInfoText);
+        if (mOtaStageDescTv != null) {
+            mOtaStageDescTv.setText(message);
+        }
+    }
+
+    private int resolveOtaStep() {
+        if (mDownloadInProgress) {
+            return STEP_DOWNLOAD;
+        }
+        if (TextUtils.isEmpty(filePath)) {
+            return STEP_NOT_STARTED;
+        }
+        if (h6State == H6_STATE_CONNECTING
+                || h6State == H6_STATE_WAIT_BOX_INFO
+                || h6State == H6_STATE_READY_UPLOAD
+                || h6State == H6_STATE_CHECK_BATTERY_BEFORE_UPLOAD
+                || h6State == H6_STATE_QUERY_NAND_BEFORE_UPLOAD) {
+            return STEP_CONNECT_CASE;
+        }
+        if (h6State == H6_STATE_UPLOADING
+                || h6State == H6_STATE_WAIT_ZIP_PREPARE
+                || h6State == H6_STATE_READY_OTA) {
+            return STEP_TRANSFER;
+        }
+        if (h6State == H6_STATE_CHECK_BATTERY_BEFORE_OTA
+                || h6State == H6_STATE_CHECK_LEG_COMM
+                || h6State == H6_STATE_OTA_RUNNING
+                || h6State == H6_STATE_OTA_RUNNING_LEFT
+                || h6State == H6_STATE_OTA_RUNNING_RIGHT
+                || h6State == H6_STATE_OTA_FAILED
+                || h6State == H6_STATE_COMPLETED) {
+            return STEP_WRITE;
+        }
+        // H6_STATE_IDLE：包已就绪，等待开始连接眼镜盒。
+        return STEP_CONNECT_CASE;
+    }
+
+    @NonNull
+    private String resolveStageDescText(int step) {
+        switch (step) {
+            case STEP_DOWNLOAD:
+                return getString(R.string.ota_by_case_step_download);
+            case STEP_CONNECT_CASE:
+                return getString(R.string.ota_by_case_step_connect_case);
+            case STEP_TRANSFER:
+                return getString(R.string.ota_by_case_step_transfer);
+            case STEP_WRITE:
+                return getString(R.string.ota_by_case_step_write);
+            default:
+                return getString(R.string.ota_by_case_step_download);
+        }
+    }
+
+    private void updateStepperUi() {
+        if (mOtaStep1Icon == null) {
+            return;
+        }
+        int step = resolveOtaStep();
+        boolean allDone = h6State == H6_STATE_COMPLETED;
+        boolean failed = h6State == H6_STATE_OTA_FAILED;
+
+        applyStepState(mOtaStep1Icon, mOtaStep1Label, STEP_DOWNLOAD, step, allDone, failed,
+                R.drawable.ic_ota_download_active, R.drawable.ic_ota_download_inactive);
+        applyStepState(mOtaStep2Icon, mOtaStep2Label, STEP_CONNECT_CASE, step, allDone, failed,
+                R.drawable.ic_ota_case_connect_active, R.drawable.ic_ota_case_connect_inactive);
+        applyStepState(mOtaStep3Icon, mOtaStep3Label, STEP_TRANSFER, step, allDone, failed,
+                R.drawable.ic_ota_trans_active, R.drawable.ic_ota_trans_inactive);
+        applyStepState(mOtaStep4Icon, mOtaStep4Label, STEP_WRITE, step, allDone, failed,
+                R.drawable.ic_ota_write_active, R.drawable.ic_ota_write_inactive);
+
+        mOtaLine1.setBackgroundResource(step > STEP_DOWNLOAD ? R.drawable.bg_ota_step_line_done : R.drawable.bg_ota_step_line_inactive);
+        mOtaLine2.setBackgroundResource(step > STEP_CONNECT_CASE ? R.drawable.bg_ota_step_line_done : R.drawable.bg_ota_step_line_inactive);
+        mOtaLine3.setBackgroundResource(step > STEP_TRANSFER ? R.drawable.bg_ota_step_line_done : R.drawable.bg_ota_step_line_inactive);
+    }
+
+    /**
+     * 单步渲染：已完成（绿色对勾）/ 进行中（本步图标，失败时染黄）/ 未开始（灰色图标）。
+     */
+    private void applyStepState(@NonNull ImageView icon, @NonNull TextView label, int index,
+                                int step, boolean allDone, boolean failed,
+                                int activeRes, int inactiveRes) {
+        boolean done = allDone || index < step;
+        boolean current = !allDone && index == step;
+        int labelColor = getColor(R.color.ota_step_inactive);
+
+        if (done) {
+            icon.setImageResource(R.drawable.ic_ota_step_done);
+            icon.setImageTintList(null);
+            labelColor = getColor(R.color.ota_step_done);
+        } else if (current) {
+            icon.setImageResource(activeRes);
+            icon.setImageTintList(failed
+                    ? ColorStateList.valueOf(getColor(R.color.ota_step_failed))
+                    : null);
+            labelColor = failed ? getColor(R.color.ota_step_failed) : getColor(R.color.ota_step_active);
+        } else {
+            icon.setImageResource(inactiveRes);
+            icon.setImageTintList(null);
+        }
+
+        label.setTextColor(labelColor);
+        label.setTypeface(null, current ? Typeface.BOLD : Typeface.NORMAL);
     }
 
     @NonNull
@@ -1496,21 +1853,66 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         return builder.toString();
     }
 
-    private void downloadFirmware(@NonNull LatestFwInfoV1.PkgConfigDTO pkgConfig) {
-        if (fwInfoV1 == null) {
+    private void downloadFirmware(@NonNull LatestFwInfoV2.PackageDTO byCasePackage) {
+        if (fwInfoV2 == null) {
             ToastUtil.toast(getApplicationContext(), getString(R.string.ota_toast_fw_config_empty));
             return;
         }
+        mDownloadInProgress = true;
         mDownloadBtn.setEnabled(false);
         mDownloadBtn.setText(R.string.ota_downloading);
+        updateProgress(0, getString(R.string.ota_progress_downloading_format, 0));
+        updateStepperUi();
 
         File otaFilesDir = getExternalFilesDir("VenusOTATemp");
-        // TODO backend service
+        RequestParams params = new RequestParams();
+        params.put("id", String.valueOf(fwInfoV2.getId()));
+        params.put("type", String.valueOf(byCasePackage.getType()));
+        HttpRequestV1.downloadFirmware(params, otaFilesDir.getAbsolutePath(), new ResponseDownloadCallback() {
+            @Override
+            public void onProgress(final int progress) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        updateProgress(progress, getString(R.string.ota_progress_downloading_format, progress));
+                    }
+                });
+            }
 
+            @Override
+            public void onSuccess(File file) {
+                filePath = file.getAbsolutePath();
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        mDownloadInProgress = false;
+                        processDownloadFinished();
+                    }
+                });
+            }
+
+            @Override
+            public void onFailure(OkHttpException e) {
+                LogUtil.i(e.getCode() + " " + e.getMsg());
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        mDownloadInProgress = false;
+                        mDownloadBtn.setEnabled(true);
+                        mDownloadBtn.setText(R.string.ota_start_download);
+                        String failedMsg = getString(R.string.ota_toast_download_failed);
+                        updateProgress(0, failedMsg);
+                        ToastUtil.toast(getApplicationContext(), failedMsg);
+                        updateStepperUi();
+                    }
+                });
+            }
+        });
     }
 
     private void processDownloadFinished() {
         resetUiToIdle(true);
+        updateStepperUi();
     }
 
     private boolean shouldInterceptExit() {
@@ -1599,6 +2001,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         }
         scanDialog = null;
         scanDialogAdapter = null;
+        scanEmptyHint = null;
     }
 
     private void handleScanDialogDismissed() {
@@ -1625,6 +2028,10 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         scannedDevices.clear();
         selectedCaseDevice = null;
         dialogCheckedIndex = -1;
+        TextView emptyHint = scanEmptyHint;
+        if (emptyHint != null) {
+            emptyHint.setText(R.string.ota_dialog_scanning_hint);
+        }
         BaseAdapter adapter = scanDialogAdapter;
         if (adapter != null) {
             adapter.notifyDataSetChanged();

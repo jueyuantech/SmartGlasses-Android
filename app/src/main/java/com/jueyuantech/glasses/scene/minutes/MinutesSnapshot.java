@@ -13,11 +13,17 @@ public final class MinutesSnapshot {
     private final long activeRecordId;
     @Nullable
     private final String errorMessage;
+    private final int elapsedSeconds;
 
     public MinutesSnapshot(int state, long activeRecordId, @Nullable String errorMessage) {
+        this(state, activeRecordId, errorMessage, 0);
+    }
+
+    public MinutesSnapshot(int state, long activeRecordId, @Nullable String errorMessage, int elapsedSeconds) {
         this.state = state;
         this.activeRecordId = activeRecordId;
         this.errorMessage = errorMessage;
+        this.elapsedSeconds = Math.max(0, elapsedSeconds);
     }
 
     public int getState() {
@@ -31,6 +37,10 @@ public final class MinutesSnapshot {
     @Nullable
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public int getElapsedSeconds() {
+        return elapsedSeconds;
     }
 
     public boolean isIdle() {

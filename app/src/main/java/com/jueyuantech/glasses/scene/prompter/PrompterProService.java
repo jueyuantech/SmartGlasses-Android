@@ -73,6 +73,7 @@ public class PrompterProService extends Service {
     public static final String ACTION_REMOTE_VIEW_HOME = "com.jueyuantech.glasses.action.REMOTE_VIEW_HOME";
     public static final String ACTION_MODE_CHANGED = "com.jueyuantech.glasses.action.PROMPTER_PRO_MODE_CHANGED";
     public static final String ACTION_REFRESH_FILE_LIST_IF_ACTIVE = "com.jueyuantech.glasses.action.PROMPTER_PRO_REFRESH_FILE_LIST_IF_ACTIVE";
+    public static final String ACTION_FOLLOW_CONFIG_CHANGED = "com.jueyuantech.glasses.action.PROMPTER_PRO_FOLLOW_CONFIG_CHANGED";
     public static final String EXTRA_MODE = "extra_mode";
 
     public interface MeasureCallback {
@@ -117,6 +118,12 @@ public class PrompterProService extends Service {
         void onFollowStateChanged(int state, @Nullable String detail);
     }
 
+    public interface RuntimeConfigChangeCallback {
+        void onSuccess();
+
+        void onError(int code, @Nullable String msg);
+    }
+
     private interface TextLayoutRequestCallback {
         void onSuccess(boolean changed, @Nullable TextLayoutAckSnapshot before, @Nullable TextLayoutAckSnapshot after);
 
@@ -130,7 +137,7 @@ public class PrompterProService extends Service {
     }
 
     public static final int DEFAULT_TOTAL_WIDTH_PX = 492;
-    public static final int DEFAULT_TOTAL_HEIGHT_PX = 216;
+    public static final int DEFAULT_TOTAL_HEIGHT_PX = 360;
     public static final int DEFAULT_LETTER_SPACE_PX = 0;
     public static final int DEFAULT_LINE_SPACE_PX = 8;
     public static final int DEFAULT_TEXT_SIZE_PX = 26;
@@ -140,6 +147,8 @@ public class PrompterProService extends Service {
     public static final int FONT_SIZE_SMALL_PX = 20;
     public static final int FONT_SIZE_MEDIUM_PX = 26;
     public static final int FONT_SIZE_LARGE_PX = 32;
+    public static final int FONT_SIZE_LARGER_PX = 38;
+    public static final int FONT_SIZE_LARGEST_PX = 44;
 
     private static final String MMKV_KEY_TEXT_LAYOUT_ACK = "prompterProTextLayoutAck";
     private static final String PROMPTER_DIR_NAME = "VenusPrompter";
@@ -148,7 +157,6 @@ public class PrompterProService extends Service {
     private static final int MODE_FOLLOW = 0;
     private static final int MODE_MANUAL = 1;
     private static final int MODE_AUTO = 2;
-    private static final int FOLLOW_UNMASKED_LINES = 3;
     private static final int PROMPTER_STATE_PAUSE = 0;
     private static final int PROMPTER_STATE_RUNNING = 1;
     private static final int UPLOAD_PKT_SIZE = 1024;
@@ -165,6 +173,13 @@ public class PrompterProService extends Service {
     public static final int FOLLOW_STATE_WORKING = 3;
     public static final int FOLLOW_STATE_PAUSED = 4;
     public static final int FOLLOW_STATE_ERROR = 5;
+
+    private static final int SEEK_DURATION_ANIMATION_MS = 2000;
+    private static final int SEEK_DURATION_RESET = 0;
+
+    private static final int MANUAL_STEP_LINES = 2; // 手动提词模式：滚动的行数，不再按整页滚动，一次只走2行，可分多次翻完一页。
+    private static final int MANUAL_STEP_DURATION_MIN_MS = 300;//手动小步长动画的最短时长
+    private static final long AUTO_SCROLL_TICK_MS = 500L;//匀速提词：每个 seek 指令的间隔，同时作为单次动画时长，链式拼接出连续滚动。
 
     private static final long KEEP_ALIVE_INTERVAL_MS = 15_000L;
     private volatile boolean mKeepAliveScheduled = false;
@@ -211,6 +226,10 @@ public class PrompterProService extends Service {
     private final Object mUploadLock = new Object();
     private volatile String mUploadingFilePath;
     private volatile String mPendingSetFilePath;
+    private volatile int mPendingStartLineForNextSetFile = -1;
+    private volatile String mPendingStartLineFilePath;
+    private volatile int mFollowInitialCursorLine = -1;
+    private volatile String mFollowInitialCursorFilePath;
     private final Object mRemoteCheckAttemptLock = new Object();
     private final Map<String, Integer> mRemoteCheckAutoRetryCounts = new HashMap<>();
     private final AtomicBoolean mDebugRemeasureAfterGetTextLayoutOnce = new AtomicBoolean(false);
@@ -241,27 +260,20 @@ public class PrompterProService extends Service {
                         stopAutoPaging();
                         return;
                     }
-                    TextLayoutResult layout = ensureSeekLayoutReady(filePath);
-                    if (layout == null || layout.lines == null || layout.lines.length == 0) {
+                    long delayMs = performAutoScrollStep(filePath);
+                    if (delayMs > 0) {
+                        mMainHandler.postDelayed(mAutoPagingRunnable, delayMs);
+                    } else {
                         stopAutoPaging();
-                        return;
                     }
-                    int windowLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
-                    int startLine = mSeekStartLine.get();
-                    int lineCount = mSeekLineCount.get() > 0 ? mSeekLineCount.get() : windowLines;
-                    boolean atEnd = (startLine + lineCount) >= layout.lines.length;
-                    if (atEnd) {
-                        stopAutoPaging();
-                        return;
-                    }
-                    seekNextPage();
-                    mMainHandler.postDelayed(mAutoPagingRunnable, getAutoPageIntervalMs());
                 }
             });
         }
     };
     private final Object mAutoPagingLock = new Object();
     private boolean mAutoPagingRunning;
+    private String mAutoScrollSource;
+    private int mAutoScrollLine = -1;
 
     private final Object mFollowLock = new Object();
     private boolean mFollowRunning;
@@ -274,11 +286,14 @@ public class PrompterProService extends Service {
     private volatile int mLastFollowSeekLength = -1;
     private volatile int mLastFollowSeekTopMaskHeight = -1;
     private volatile int mLastFollowSeekBottomMaskHeight = -1;
+    private volatile boolean mFollowSessionResetDone = false;
 
     private final Object mTickLock = new Object();
     private boolean mTickRunning;
     private volatile int mLastSentState = -1;
     private volatile int mLastSentTick = -1;
+    private final Object mRuntimeConfigChangeLock = new Object();
+    private boolean mRuntimeConfigChangeInProgress;
 
     private final Runnable mTickRunnable = new Runnable() {
         @Override
@@ -399,12 +414,385 @@ public class PrompterProService extends Service {
         }
     }
 
+    public boolean isRuntimeConfigChangeInProgress() {
+        synchronized (mRuntimeConfigChangeLock) {
+            return mRuntimeConfigChangeInProgress;
+        }
+    }
+
+    public void switchModeDuringPrompt(int targetMode, @Nullable RuntimeConfigChangeCallback callback) {
+        int safeTarget = PrompterProUtils.clampInt(targetMode, MODE_FOLLOW, MODE_AUTO);
+        String filePath = getRunningDocPath();
+        if (TextUtils.isEmpty(filePath)) {
+            notifyRuntimeConfigChangeError(callback, -1, "prompter not active");
+            return;
+        }
+        if (!beginRuntimeConfigChange()) {
+            notifyRuntimeConfigChangeError(callback, -2, "runtime config change already in progress");
+            return;
+        }
+
+        int currentMode = getEffectivePromptMode();
+        if (currentMode == safeTarget) {
+            endRuntimeConfigChange();
+            notifyRuntimeConfigChangeSuccess(callback);
+            return;
+        }
+
+        boolean wasRunning = isPromptTimerRunning();
+        if (wasRunning) {
+            pausePromptTimer();
+        }
+
+        final String targetFilePath = filePath;
+        mWorker.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (!TextUtils.equals(targetFilePath, getRunningDocPath())) {
+                    finishRuntimeConfigChangeWithError(callback, -3, "running document changed");
+                    return;
+                }
+                TextLayoutResult layout = ensureSeekLayoutReady(targetFilePath);
+                int anchorLine = resolveRuntimeAnchorLine(layout, currentMode);
+                if (!applyModeSwitchWhilePaused(targetFilePath, safeTarget, anchorLine, layout)) {
+                    finishRuntimeConfigChangeWithError(callback, -4, "mode switch apply failed");
+                    return;
+                }
+                mMainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (wasRunning) {
+                            resumePromptTimer();
+                        }
+                        endRuntimeConfigChange();
+                        notifyRuntimeConfigChangeSuccess(callback);
+                    }
+                });
+            }
+        });
+    }
+
+    public void switchAutoSpeedDuringPrompt(int targetLevel, @Nullable RuntimeConfigChangeCallback callback) {
+        int safeTarget = PrompterProUtils.clampInt(targetLevel, 0, Math.max(0, PrompterProUtils.getAutoPageSpeedLevelCount() - 1));
+        String filePath = getRunningDocPath();
+        if (TextUtils.isEmpty(filePath)) {
+            notifyRuntimeConfigChangeError(callback, -1, "prompter not active");
+            return;
+        }
+        if (!beginRuntimeConfigChange()) {
+            notifyRuntimeConfigChangeError(callback, -2, "runtime config change already in progress");
+            return;
+        }
+
+        if (getEffectivePromptMode() != MODE_AUTO) {
+            endRuntimeConfigChange();
+            notifyRuntimeConfigChangeSuccess(callback);
+            return;
+        }
+
+        int currentLevel = PrompterProUtils.getAutoPageSpeedLevel();
+        if (currentLevel == safeTarget) {
+            endRuntimeConfigChange();
+            notifyRuntimeConfigChangeSuccess(callback);
+            return;
+        }
+
+        boolean wasRunning = isPromptTimerRunning();
+        if (wasRunning) {
+            pausePromptTimer();
+        }
+        PrompterProUtils.setAutoPageSpeedLevel(safeTarget);
+        stopAutoPaging();
+        mMainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (wasRunning) {
+                    resumePromptTimer();
+                }
+                endRuntimeConfigChange();
+                notifyRuntimeConfigChangeSuccess(callback);
+            }
+        });
+    }
+
+    public void switchFollowDisplayConfigDuringPrompt(int targetLines, int targetPosition, @Nullable RuntimeConfigChangeCallback callback) {
+        int safeLines = PrompterProUtils.clampInt(targetLines, 2, 4);
+        int safePosition = PrompterProUtils.clampInt(targetPosition, PrompterProUtils.FOLLOW_POSITION_TOP, PrompterProUtils.FOLLOW_POSITION_BOTTOM);
+        String filePath = getRunningDocPath();
+        if (TextUtils.isEmpty(filePath)) {
+            notifyRuntimeConfigChangeError(callback, -1, "prompter not active");
+            return;
+        }
+        if (!beginRuntimeConfigChange()) {
+            notifyRuntimeConfigChangeError(callback, -2, "runtime config change already in progress");
+            return;
+        }
+
+        if (getEffectivePromptMode() != MODE_FOLLOW) {
+            endRuntimeConfigChange();
+            notifyRuntimeConfigChangeSuccess(callback);
+            return;
+        }
+
+        int currentLines = PrompterProUtils.getFollowHighlightLines();
+        int currentPosition = PrompterProUtils.getFollowHighlightPosition();
+        if (currentLines == safeLines && currentPosition == safePosition) {
+            endRuntimeConfigChange();
+            notifyRuntimeConfigChangeSuccess(callback);
+            return;
+        }
+
+        boolean wasRunning = isPromptTimerRunning();
+        final int cursorAnchor;
+        synchronized (mFollowLock) {
+            cursorAnchor = mLastFollowCursorLine;
+        }
+        if (wasRunning) {
+            pausePromptTimer();
+        }
+
+        final String targetFilePath = filePath;
+        mWorker.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (!TextUtils.equals(targetFilePath, getRunningDocPath())) {
+                    finishRuntimeConfigChangeWithError(callback, -3, "running document changed");
+                    return;
+                }
+                TextLayoutResult layout = ensureSeekLayoutReady(targetFilePath);
+                if (layout == null || layout.lines == null || layout.lines.length == 0) {
+                    finishRuntimeConfigChangeWithError(callback, -4, "layout rebuild failed");
+                    return;
+                }
+                int anchorLine = cursorAnchor >= 0 ? cursorAnchor : resolveRuntimeAnchorLine(layout, MODE_FOLLOW);
+                PrompterProUtils.setFollowHighlightLines(safeLines);
+                PrompterProUtils.setFollowHighlightPosition(safePosition);
+                mFollowInitialCursorLine = anchorLine;
+                mFollowInitialCursorFilePath = targetFilePath;
+                mFollowSessionResetDone = false;
+                mLastRunningAppliedMode = -1;
+                mLastFollowSeekOffset = -1;
+                mLastFollowSeekLength = -1;
+                mLastFollowSeekTopMaskHeight = -1;
+                mLastFollowSeekBottomMaskHeight = -1;
+                seekToFollowCursorLineInternal(targetFilePath, anchorLine, layout);
+                mMainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (wasRunning) {
+                            resumePromptTimer();
+                        }
+                        endRuntimeConfigChange();
+                        notifyRuntimeConfigChangeSuccess(callback);
+                    }
+                });
+            }
+        });
+    }
+
+    public void switchFontLevelDuringPrompt(int targetFontLevel, @Nullable RuntimeConfigChangeCallback callback) {
+        int safeTarget = PrompterProUtils.clampInt(targetFontLevel, PrompterProUtils.FONT_LEVEL_MIN, PrompterProUtils.FONT_LEVEL_MAX);
+        String filePath = getRunningDocPath();
+        if (TextUtils.isEmpty(filePath)) {
+            notifyRuntimeConfigChangeError(callback, -1, "prompter not active");
+            return;
+        }
+        if (!beginRuntimeConfigChange()) {
+            notifyRuntimeConfigChangeError(callback, -2, "runtime config change already in progress");
+            return;
+        }
+
+        int currentFontLevel = PrompterProUtils.getFontLevel();
+        if (currentFontLevel == safeTarget) {
+            endRuntimeConfigChange();
+            notifyRuntimeConfigChangeSuccess(callback);
+            return;
+        }
+
+        boolean wasRunning = isPromptTimerRunning();
+        int sessionMode = mPromptSessionMode != -1 ? mPromptSessionMode : PrompterProUtils.getMode();
+        int resumeWindowStartLine = mSeekStartLine.get();
+        final int resumeCursorLine;
+        synchronized (mFollowLock) {
+            resumeCursorLine = mLastFollowCursorLine;
+        }
+        if (wasRunning) {
+            pausePromptTimer();
+        }
+
+        final String targetFilePath = filePath;
+        syncRemoteFontConfigAndRefreshTextLayout(safeTarget, new RemotePrepareCallback() {
+            @Override
+            public void onPrepared(boolean changed, @Nullable TextLayoutAckSnapshot before, @Nullable TextLayoutAckSnapshot after) {
+                mWorker.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!TextUtils.equals(targetFilePath, getRunningDocPath())) {
+                            finishRuntimeConfigChangeWithError(callback, -3, "running document changed");
+                            return;
+                        }
+
+                        mSeekSourceText = null;
+                        mSeekMeasuredLayout = null;
+                        mLastFollowSeekOffset = -1;
+                        mLastFollowSeekLength = -1;
+                        mLastFollowSeekTopMaskHeight = -1;
+                        mLastFollowSeekBottomMaskHeight = -1;
+
+                        TextLayoutResult layout = ensureSeekLayoutReady(targetFilePath);
+                        if (layout == null || layout.lines == null || layout.lines.length == 0) {
+                            PrompterProUtils.setFontLevel(safeTarget);
+                            finishRuntimeConfigChangeWithError(callback, -4, "layout rebuild failed");
+                            return;
+                        }
+
+                        boolean restored;
+                        if (sessionMode == MODE_FOLLOW) {
+                            int anchorLine = resumeCursorLine >= 0 ? resumeCursorLine : resumeWindowStartLine;
+                            restored = seekToFollowCursorLineInternal(targetFilePath, anchorLine, layout);
+                        } else {
+                            int windowLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
+                            seekToByLinesInternal(targetFilePath, resumeWindowStartLine, windowLines, layout);
+                            restored = true;
+                        }
+
+                        PrompterProUtils.setFontLevel(safeTarget);
+                        if (!restored) {
+                            finishRuntimeConfigChangeWithError(callback, -5, "seek restore failed");
+                            return;
+                        }
+
+                        mMainHandler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (wasRunning) {
+                                    resumePromptTimer();
+                                }
+                                endRuntimeConfigChange();
+                                notifyRuntimeConfigChangeSuccess(callback);
+                            }
+                        });
+                    }
+                });
+            }
+
+            @Override
+            public void onError(int code, @Nullable String msg) {
+                finishRuntimeConfigChangeWithError(callback, code, msg);
+            }
+        });
+    }
+
     public void setUploadPromptListener(@Nullable UploadPromptListener listener) {
         mUploadPromptListener = listener;
     }
 
     public void setPrompterFileListener(@Nullable PrompterFileListener listener) {
         mPrompterFileListener = listener;
+    }
+
+    private boolean beginRuntimeConfigChange() {
+        synchronized (mRuntimeConfigChangeLock) {
+            if (mRuntimeConfigChangeInProgress) return false;
+            mRuntimeConfigChangeInProgress = true;
+            return true;
+        }
+    }
+
+    private void endRuntimeConfigChange() {
+        synchronized (mRuntimeConfigChangeLock) {
+            mRuntimeConfigChangeInProgress = false;
+        }
+    }
+
+    private void finishRuntimeConfigChangeWithError(@Nullable RuntimeConfigChangeCallback callback, int code, @Nullable String msg) {
+        mMainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                endRuntimeConfigChange();
+                notifyRuntimeConfigChangeError(callback, code, msg);
+            }
+        });
+    }
+
+    private void notifyRuntimeConfigChangeSuccess(@Nullable RuntimeConfigChangeCallback callback) {
+        if (callback == null) return;
+        mMainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                callback.onSuccess();
+            }
+        });
+    }
+
+    private void notifyRuntimeConfigChangeError(@Nullable RuntimeConfigChangeCallback callback, int code, @Nullable String msg) {
+        if (callback == null) return;
+        mMainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                callback.onError(code, msg);
+            }
+        });
+    }
+
+    private int getEffectivePromptMode() {
+        return mPromptSessionMode != -1 ? mPromptSessionMode : PrompterProUtils.getMode();
+    }
+
+    private int resolveRuntimeAnchorLine(@Nullable TextLayoutResult layout, int currentMode) {
+        if (currentMode == MODE_FOLLOW) {
+            synchronized (mFollowLock) {
+                if (mLastFollowCursorLine >= 0) {
+                    return mLastFollowCursorLine;
+                }
+            }
+        }
+        int startLine = Math.max(0, mSeekStartLine.get());
+        int visibleLines = mSeekLineCount.get();
+        if (visibleLines <= 0 && layout != null) {
+            visibleLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
+        }
+        if (visibleLines <= 0) {
+            visibleLines = 1;
+        }
+        int centerOffset = Math.max(0, (visibleLines - 1) / 2);
+        int anchorLine = startLine + centerOffset;
+        if (layout != null && layout.lines != null && layout.lines.length > 0) {
+            anchorLine = clamp(anchorLine, 0, Math.max(0, layout.lines.length - 1));
+        }
+        return Math.max(0, anchorLine);
+    }
+
+    private boolean applyModeSwitchWhilePaused(@Nullable String filePath, int targetMode, int anchorLine, @Nullable TextLayoutResult layout) {
+        PrompterProUtils.setMode(targetMode);
+        mPromptSessionMode = targetMode;
+        mLastRunningAppliedMode = -1;
+        if (filePath == null || filePath.isEmpty()) {
+            return true;
+        }
+        if (targetMode == MODE_FOLLOW) {
+            int safeAnchorLine = Math.max(0, anchorLine);
+            mFollowInitialCursorLine = safeAnchorLine;
+            mFollowInitialCursorFilePath = filePath;
+            mFollowSessionResetDone = false;
+            if (layout != null && layout.lines != null && layout.lines.length > 0) {
+                mLastFollowSeekOffset = -1;
+                mLastFollowSeekLength = -1;
+                mLastFollowSeekTopMaskHeight = -1;
+                mLastFollowSeekBottomMaskHeight = -1;
+                seekToFollowCursorLineInternal(filePath, safeAnchorLine, layout);
+            }
+            return true;
+        }
+        if (layout == null || layout.lines == null || layout.lines.length == 0) {
+            return false;
+        }
+        int totalLines = layout.lines.length;
+        int safeAnchorLine = clamp(anchorLine, 0, Math.max(0, totalLines - 1));
+        int windowLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
+        int windowStart = resolveManualAutoWindowStart(safeAnchorLine, totalLines, windowLines);
+        seekToByLinesInternal(filePath, windowStart, windowLines, layout);
+        return true;
     }
 
     public void uploadFileToDevice(@Nullable String filePath) {
@@ -438,6 +826,16 @@ public class PrompterProService extends Service {
                     return START_STICKY;
                 }
                 applyModeForCurrentState();
+            } else if (ACTION_FOLLOW_CONFIG_CHANGED.equals(action)) {
+                reapplyFollowHighlightConfigIfNeeded();
+                synchronized (mFollowLock) {
+                    if (mFollowAligner != null) {
+                        String text = mFollowAligner.textSnapshot();
+                        int ptr = mFollowAligner.getDocPtr();
+                        mFollowAligner = new FollowAligner(text);
+                        mFollowAligner.seekToChar(ptr);
+                    }
+                }
             }
         }
         return START_STICKY;
@@ -478,6 +876,7 @@ public class PrompterProService extends Service {
         setFileListMenu();
         syncRemoteFontConfigAndRefreshTextLayout(null);
         startKeepAliveTimer();
+        DeviceManager.getInstance().requestSetScreenOnScope(1, null);
     }
 
     private void onRemoteHomeViewShown() {
@@ -490,6 +889,9 @@ public class PrompterProService extends Service {
         mSeekStartLine.set(0);
         mSeekLineCount.set(0);
         mLastRunningAppliedMode = -1;
+        mFollowInitialCursorLine = -1;
+        mFollowInitialCursorFilePath = null;
+        mFollowSessionResetDone = false;
         clearFollowHighlight(null);
         applyModeForCurrentState();
     }
@@ -506,7 +908,9 @@ public class PrompterProService extends Service {
     public static int fontSizePxForLevel(int level) {
         if (level <= 0) return FONT_SIZE_SMALL_PX;
         if (level == 1) return FONT_SIZE_MEDIUM_PX;
-        return FONT_SIZE_LARGE_PX;
+        if (level == 2) return FONT_SIZE_LARGE_PX;
+        if (level == 3) return FONT_SIZE_LARGER_PX;
+        return FONT_SIZE_LARGEST_PX;
     }
 
     public void setViewPrompter() {
@@ -534,15 +938,16 @@ public class PrompterProService extends Service {
                         }
                         syncRemoteFontConfigAndRefreshTextLayout(cb);
                     });
+                    DeviceManager.getInstance().requestSetScreenOnScope(1, null);
                 }
 
                 @Override
                 public void onError(int code, String msg) {
-                    mMainHandler.post(() -> notifyRemotePrepareError(cb, code, msg));
+                    mMainHandler.post(() -> notifyRemotePrepareSetViewError(cb, code, msg));
                 }
             });
         } catch (Throwable ignored) {
-            notifyRemotePrepareError(cb, -1, ignored.getMessage());
+            notifyRemotePrepareSetViewError(cb, -1, ignored.getMessage());
         }
     }
 
@@ -555,8 +960,12 @@ public class PrompterProService extends Service {
     }
 
     private void syncRemoteFontConfigAndRefreshTextLayout(@Nullable RemotePrepareCallback cb) {
+        syncRemoteFontConfigAndRefreshTextLayout(PrompterProUtils.getFontLevel(), cb);
+    }
+
+    private void syncRemoteFontConfigAndRefreshTextLayout(int fontLevel, @Nullable RemotePrepareCallback cb) {
         mDebugRemeasureAfterGetTextLayoutOnce.set(true);
-        requestSetFontConfig(new FontConfigRequestCallback() {
+        requestSetFontConfig(fontLevel, new FontConfigRequestCallback() {
             @Override
             public void onSuccess() {
                 requestGetTextLayoutInternal(new TextLayoutRequestCallback() {
@@ -579,9 +988,9 @@ public class PrompterProService extends Service {
         });
     }
 
-    private void requestSetFontConfig(@Nullable FontConfigRequestCallback cb) {
+    private void requestSetFontConfig(int fontLevel, @Nullable FontConfigRequestCallback cb) {
         FontConfig fontConfig = new FontConfig();
-        int fontSizePx = fontSizePxForLevel(PrompterProUtils.getFontLevel());
+        int fontSizePx = fontSizePxForLevel(fontLevel);
         fontConfig.setWeight(fontSizePx);
         fontConfig.setWordSpace(DEFAULT_LETTER_SPACE_PX);
         fontConfig.setRowSpace(DEFAULT_LINE_SPACE_PX);
@@ -642,6 +1051,19 @@ public class PrompterProService extends Service {
                         msg,
                         R.string.tips_remote_config_sync_failed
                 );
+            }
+        });
+    }
+
+    private void notifyRemotePrepareSetViewError(@Nullable RemotePrepareCallback cb, int code, @Nullable String msg) {
+        mMainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (cb != null) {
+                    cb.onError(code, msg);
+                    return;
+                }
+                showSetViewError(code, msg);
             }
         });
     }
@@ -714,6 +1136,9 @@ public class PrompterProService extends Service {
             mPromptTimerElapsedMs = 0L;
         }
         mLastRunningAppliedMode = -1;
+        mFollowInitialCursorLine = -1;
+        mFollowInitialCursorFilePath = null;
+        mFollowSessionResetDone = false;
         applyModeForCurrentState();
     }
 
@@ -812,6 +1237,44 @@ public class PrompterProService extends Service {
         DeviceManager.getInstance().requestIsFileExist(file, VN_DIR, cb);
     }
 
+    public void startPrompterFileWithStartLine(@Nullable String filePath, int startLine0Based) {
+        if (filePath == null || filePath.isEmpty()) return;
+        int safeLine = startLine0Based < 0 ? 0 : startLine0Based;
+        mPendingStartLineForNextSetFile = safeLine;
+        mPendingStartLineFilePath = filePath;
+        mFollowInitialCursorLine = safeLine;
+        mFollowInitialCursorFilePath = filePath;
+        mFollowSessionResetDone = false;
+        startPrompterFile(filePath);
+    }
+
+    private int consumePendingStartLine(@Nullable String filePath) {
+        if (filePath == null) {
+            mPendingStartLineForNextSetFile = -1;
+            mPendingStartLineFilePath = null;
+            return 0;
+        }
+        if (mPendingStartLineForNextSetFile < 0) {
+            return 0;
+        }
+        if (!TextUtils.equals(filePath, mPendingStartLineFilePath)) {
+            mPendingStartLineForNextSetFile = -1;
+            mPendingStartLineFilePath = null;
+            return 0;
+        }
+        int v = mPendingStartLineForNextSetFile;
+        mPendingStartLineForNextSetFile = -1;
+        mPendingStartLineFilePath = null;
+        return Math.max(0, v);
+    }
+
+    private int peekPendingStartLine(@Nullable String filePath) {
+        if (filePath == null) return 0;
+        if (mPendingStartLineForNextSetFile < 0) return 0;
+        if (!TextUtils.equals(filePath, mPendingStartLineFilePath)) return 0;
+        return Math.max(0, mPendingStartLineForNextSetFile);
+    }
+
     private boolean isRemoteFileMissing(int code, @Nullable String msg) {
         if (code == REMOTE_FILE_MISSING_CODE) {
             return true;
@@ -835,6 +1298,9 @@ public class PrompterProService extends Service {
                 && mSeekSourceText != null
                 && mSeekMeasuredLayout != null;
 
+        final int pendingStartLine = consumePendingStartLine(filePath);
+        mFollowSessionResetDone = false;
+
         mSeekFilePath = filePath;
         mLastRunningAppliedMode = -1;
         synchronized (mFollowLock) {
@@ -850,7 +1316,7 @@ public class PrompterProService extends Service {
             mSeekSourceText = null;
             mSeekMeasuredLayout = null;
         }
-        mSeekStartLine.set(0);
+        mSeekStartLine.set(Math.max(0, pendingStartLine));
         mSeekLineCount.set(0);
 
         PrompterExtClient client = getPrompterExtClient();
@@ -877,18 +1343,31 @@ public class PrompterProService extends Service {
                         TextLayoutResult layout = ensureSeekLayoutReady(filePath);
                         String sourceText = mSeekSourceText;
                         if (layout == null || sourceText == null || layout.lines == null || layout.lines.length == 0) {
-                            seekTo(0, 0);
+                            seekTo(0, 0, SEEK_DURATION_RESET);
                             mSeekStartLine.set(0);
                             mSeekLineCount.set(0);
                             notifySeekChanged(filePath, 0, 0);
                             return;
                         }
+                        int totalLines = layout.lines.length;
                         int windowLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
+                        int startLine = pendingStartLine;
+                        if (startLine < 0) startLine = 0;
+                        if (startLine >= totalLines && totalLines > 0) {
+                            int maxStart = Math.max(0, totalLines - windowLines);
+                            startLine = Math.min(startLine, maxStart);
+                        }
+                        startLine = clamp(startLine, 0, Math.max(0, totalLines - 1));
                         int mode = mPromptSessionMode != -1 ? mPromptSessionMode : PrompterProUtils.getMode();
                         if (mode == MODE_FOLLOW) {
-                            seekToFollowCursorLineInternal(filePath, 0, layout);
+                            int safeStart = clamp(startLine, 0, Math.max(0, totalLines - 1));
+                            int safeLines = Math.min(windowLines, Math.max(1, totalLines - safeStart));
+                            mSeekStartLine.set(safeStart);
+                            mSeekLineCount.set(safeLines);
+                            notifySeekChanged(filePath, safeStart, safeLines);
                         } else {
-                            seekToByLinesInternal(filePath, 0, windowLines, layout);
+                            int windowStart = resolveManualAutoWindowStart(startLine, totalLines, windowLines);
+                            seekToByLinesInternal(filePath, windowStart, windowLines, layout);
                         }
                     }
                 });
@@ -931,9 +1410,20 @@ public class PrompterProService extends Service {
                     return;
 
                 int windowLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
-                int stepLines = computeManualAutoPageStepLines(windowLines);
+                int sessionMode = mPromptSessionMode != -1 ? mPromptSessionMode : PrompterProUtils.getMode();
+                int stepLines;
+                int animDurationMs;
+                if (sessionMode == MODE_MANUAL) {
+                    // 手动提词：一次只滚动几行，可分多次翻完一页；动画随行数缩短，更平滑跟手
+                    stepLines = computeManualStepLines(windowLines);
+                    animDurationMs = computeManualStepDurationMs(windowLines, stepLines);
+                } else {
+                    // 匀速提词等其它模式：保持原整页步进与动画时长
+                    stepLines = computeManualAutoPageStepLines(windowLines);
+                    animDurationMs = SEEK_DURATION_ANIMATION_MS;
+                }
                 int startLine = mSeekStartLine.get() + (pageDelta * stepLines);
-                seekToByLinesInternal(filePath, startLine, windowLines, layout);
+                seekToByLinesInternal(filePath, startLine, windowLines, layout, animDurationMs);
             }
         });
     }
@@ -960,6 +1450,10 @@ public class PrompterProService extends Service {
     }
 
     private void seekToByLinesInternal(@Nullable String filePath, int startLine, int windowLines, TextLayoutResult layout) {
+        seekToByLinesInternal(filePath, startLine, windowLines, layout, SEEK_DURATION_ANIMATION_MS);
+    }
+
+    private void seekToByLinesInternal(@Nullable String filePath, int startLine, int windowLines, TextLayoutResult layout, int animDurationMs) {
         if (layout == null || layout.lines == null || layout.lines.length == 0) return;
 
         int safeWindowLines = windowLines > 0 ? windowLines : (layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1);
@@ -973,7 +1467,8 @@ public class PrompterProService extends Service {
         mSeekStartLine.set(safeStart);
         mSeekLineCount.set(safeLines);
         MaskHeights masks = computeMaskHeightsForManualOrAuto(layout, safeStart, safeLines, safeWindowLines);
-        seekTo(offset, length, masks.topMaskHeight, masks.bottomMaskHeight);
+        int duration = animDurationMs > 0 ? animDurationMs : SEEK_DURATION_ANIMATION_MS;
+        seekTo(offset, length, masks.topMaskHeight, masks.bottomMaskHeight, duration);
         notifySeekChanged(filePath, safeStart, safeLines);
     }
 
@@ -1067,18 +1562,18 @@ public class PrompterProService extends Service {
         });
     }
 
-    private void seekTo(int offset, int length) {
+    private void seekTo(int offset, int length, int duration) {
         int topMaskHeight = 0;
         int bottomMaskHeight = mLastRemoteTextLayoutAck != null ? mLastRemoteTextLayoutAck.totalHeightPx : 0;
-        seekTo(offset, length, topMaskHeight, bottomMaskHeight);
+        seekTo(offset, length, topMaskHeight, bottomMaskHeight, duration);
     }
 
-    private void seekTo(int offset, int length, int topMaskHeight, int bottomMaskHeight) {
+    private void seekTo(int offset, int length, int topMaskHeight, int bottomMaskHeight, int duration) {
         PrompterExtClient client = getPrompterExtClient();
         if (client == null) {
             return;
         }
-        client.sendSeekTo(new SeekToPayload(offset, length, topMaskHeight, bottomMaskHeight), null);
+        client.sendSeekTo(new SeekToPayload(offset, length, topMaskHeight, bottomMaskHeight, duration), null);
     }
 
     private static final class MaskHeights {
@@ -1096,17 +1591,74 @@ public class PrompterProService extends Service {
         return Math.max(1, n - 2);
     }
 
-    private long getAutoPageIntervalMs() {
-        return PrompterProUtils.getAutoPageIntervalMs();
+    /**
+     * 手动提词每次滚动行数：固定走几行，并按可见行数做下限保护。
+     */
+    private int computeManualStepLines(int windowLines) {
+        int n = windowLines > 0 ? windowLines : 1;
+        int step = Math.min(MANUAL_STEP_LINES, n);
+        return Math.max(1, step);
     }
 
     /**
-     * Follow 模式：尽量让“高亮块(3行)”的上方保留 1 行非高亮预览（文档开始处除外）。
+     * 手动小步长动画时长：以整页 SEEK_DURATION_ANIMATION_MS为基准，按本次实际滚动行数等比缩放
      */
-    private int resolveFollowHistoryLines(int windowLines, int highlightLines) {
+    private int computeManualStepDurationMs(int windowLines, int stepLines) {
+        int n = windowLines > 0 ? windowLines : 1;
+        int s = Math.max(1, stepLines);
+        long ms = Math.round((float) SEEK_DURATION_ANIMATION_MS * s / n);
+        ms = Math.max(MANUAL_STEP_DURATION_MIN_MS, Math.min(SEEK_DURATION_ANIMATION_MS, ms));
+        return (int) ms;
+    }
+
+    private int resolveManualAutoWindowStart(int bodyStartLine, int totalLines, int windowLines) {
+        int lines = Math.max(0, totalLines);
+        int n = windowLines > 0 ? windowLines : 1;
+        int safeBody = clamp(bodyStartLine, 0, Math.max(0, lines - 1));
+        int desiredWindow = safeBody > 0 ? safeBody - 1 : 0;
+        int maxWindow = Math.max(0, lines - n);
+        return clamp(desiredWindow, 0, maxWindow);
+    }
+
+    /**
+     * Follow 模式：计算高亮块上方预览行数 historyLines。
+     * 策略 ——「上留1行 / 居中偏上 / 下留1行」：
+     * 1. 上档(TOP)：高亮首行(1基) = 2，即上方保留 1 行前文预览
+     * 2. 中档(CENTER)：高亮首行(1基) = floor((n - hl) / 2) + 1，整体居中；无法严格居中时偏上
+     * 3. 下档(BOTTOM)：下方保留 1 行后文预览
+     *    → 高亮末行(1基，闭) = n - 1 → 首行 = n - hl
+     * 4. 所有档位最终 clamp 到 [1, n - hl + 1]
+     *    historyLines = clamp(首行 - 1, 0, n - hl)
+     *
+     * 冲突处理（物理空间不足导致档位位置重复时）：
+     *  - 下档：宁可与其他档位位置重合，也不得贴底（必须保下方 1 行）
+     *  - 中档：宁可与上档重合，也必须保持偏上（不向下降级拉开差异）
+     *  - 单调性仍保证：上 ≤ 中 ≤ 下
+     *
+     * 例 n=5 hl=2：上=第2~3行 / 中=第2~3行 / 下=第3~4行
+     * 例 n=9 hl=3：上=第2~4行 / 中=第4~6行 / 下=第6~8行
+     */
+    private int resolveFollowHistoryLines(int windowLines, int highlightLines, int position) {
         int n = windowLines > 0 ? windowLines : 1;
         int hl = highlightLines > 0 ? highlightLines : 1;
-        return (n > hl) ? 1 : 0;
+        if (n <= hl) return 0;
+        int safePos = PrompterProUtils.clampInt(
+                position,
+                PrompterProUtils.FOLLOW_POSITION_TOP,
+                PrompterProUtils.FOLLOW_POSITION_BOTTOM
+        );
+        int maxFirst1Based = Math.max(1, n - hl + 1);
+        int firstLine1Based;
+        if (safePos == PrompterProUtils.FOLLOW_POSITION_TOP) {
+            firstLine1Based = 2;
+        } else if (safePos == PrompterProUtils.FOLLOW_POSITION_BOTTOM) {
+            firstLine1Based = n - hl;
+            if (firstLine1Based < 1) firstLine1Based = 1;
+        } else {
+            firstLine1Based = (n - hl) / 2 + 1;
+        }
+        int safeFirst1Based = PrompterProUtils.clampInt(firstLine1Based, 1, maxFirst1Based);
+        return safeFirst1Based - 1;
     }
 
     private int resolveLineSpacePx() {
@@ -1176,7 +1728,7 @@ public class PrompterProService extends Service {
     private int resolveFollowHighlightLines(int windowLines, int totalLines) {
         int n = windowLines > 0 ? windowLines : 1;
         int total = Math.max(0, totalLines);
-        int hl = FOLLOW_UNMASKED_LINES;
+        int hl = PrompterProUtils.getFollowHighlightLines();
         if (hl <= 0) hl = 1;
         hl = Math.min(hl, n);
         if (total > 0) {
@@ -1212,7 +1764,8 @@ public class PrompterProService extends Service {
         int totalLines = layout.lines.length;
         int windowLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
         int highlightLines = resolveFollowHighlightLines(windowLines, totalLines);
-        int historyLines = resolveFollowHistoryLines(windowLines, highlightLines);
+        int highlightPosition = PrompterProUtils.getFollowHighlightPosition();
+        int historyLines = resolveFollowHistoryLines(windowLines, highlightLines, highlightPosition);
 
         int safeCursorLine = clamp(cursorLine, 0, Math.max(0, totalLines - 1));
         int maxHighlightStart = Math.max(0, totalLines - highlightLines);
@@ -1243,7 +1796,7 @@ public class PrompterProService extends Service {
                 && mLastFollowSeekBottomMaskHeight == masks.bottomMaskHeight;
         if (sameSeek) return false;
 
-        seekTo(offset, length, masks.topMaskHeight, masks.bottomMaskHeight);
+        seekTo(offset, length, masks.topMaskHeight, masks.bottomMaskHeight, SEEK_DURATION_ANIMATION_MS);
         mLastFollowSeekOffset = offset;
         mLastFollowSeekLength = length;
         mLastFollowSeekTopMaskHeight = masks.topMaskHeight;
@@ -1257,26 +1810,65 @@ public class PrompterProService extends Service {
         return true;
     }
 
+    private void reapplyFollowHighlightConfigIfNeeded() {
+        mLastFollowSeekOffset = -1;
+        mLastFollowSeekLength = -1;
+        mLastFollowSeekTopMaskHeight = -1;
+        mLastFollowSeekBottomMaskHeight = -1;
+        String filePath = mSeekFilePath;
+        if (filePath == null || filePath.isEmpty()) return;
+        boolean running;
+        final int cursorLine;
+        synchronized (mFollowLock) {
+            running = mFollowRunning;
+            cursorLine = mLastFollowCursorLine;
+        }
+        if (!running) return;
+        if (cursorLine < 0) return;
+        mWorker.execute(new Runnable() {
+            @Override
+            public void run() {
+                TextLayoutResult layout = ensureSeekLayoutReady(filePath);
+                if (layout == null || layout.lines == null || layout.lines.length == 0) return;
+                seekToFollowCursorLineInternal(filePath, cursorLine, layout);
+            }
+        });
+    }
+
     private void resetFollowProgressToDocStartAsync() {
         String filePath = mSeekFilePath;
         if (filePath == null || filePath.isEmpty()) return;
+        int desiredCursorLine;
+        int stored = mFollowInitialCursorLine;
+        String storedPath = mFollowInitialCursorFilePath;
+        if (stored >= 0 && TextUtils.equals(filePath, storedPath)) {
+            desiredCursorLine = stored;
+        } else {
+            desiredCursorLine = mSeekStartLine.get();
+        }
+        final int cursorLineForSeek = desiredCursorLine;
         mWorker.execute(new Runnable() {
             @Override
             public void run() {
                 TextLayoutResult layout = ensureSeekLayoutReady(filePath);
                 String sourceText = mSeekSourceText;
                 if (layout == null || sourceText == null || layout.lines == null || layout.lines.length == 0) return;
+                int totalLines = layout.lines.length;
+                int safeCursorLine = clamp(cursorLineForSeek, 0, Math.max(0, totalLines - 1));
+                int startCharUtf16 = safeLineStartUtf16(layout, safeCursorLine);
                 synchronized (mFollowLock) {
                     if (!mFollowRunning) return;
                     mFollowAligner = new FollowAligner(sourceText);
-                    mFollowAligner.seekToChar(0);
+                    mFollowAligner.seekToChar(startCharUtf16);
                     mLastFollowSeekMs = 0L;
                     mLastFollowCursorLine = -1;
                 }
                 LogUtil.i("prompterFollow resetToDocStart file=" + filePath
-                        + " totalLines=" + (layout.lines != null ? layout.lines.length : -1)
+                        + " totalLines=" + totalLines
+                        + " cursorLine=" + safeCursorLine
+                        + " startCharUtf16=" + startCharUtf16
                         + " windowLines=" + layout.maxVisibleLines);
-                seekToFollowCursorLineInternal(filePath, 0, layout);
+                seekToFollowCursorLineInternal(filePath, safeCursorLine, layout);
             }
         });
     }
@@ -1392,7 +1984,7 @@ public class PrompterProService extends Service {
         if (mLastSentTick == tickSec) return;
         PrompterExtClient client = getPrompterExtClient();
         if (client != null) {
-            client.sendSetTick(new SetTickPayload(tickSec), null);
+            client.sendSetTickUnreliable(new SetTickPayload(tickSec));
             mLastSentTick = tickSec;
         }
     }
@@ -2103,7 +2695,7 @@ public class PrompterProService extends Service {
             mAutoPagingRunning = true;
         }
         mMainHandler.removeCallbacks(mAutoPagingRunnable);
-        mMainHandler.postDelayed(mAutoPagingRunnable, getAutoPageIntervalMs());
+        mMainHandler.postDelayed(mAutoPagingRunnable, AUTO_SCROLL_TICK_MS);
     }
 
     private void stopAutoPaging() {
@@ -2112,6 +2704,66 @@ public class PrompterProService extends Service {
             mAutoPagingRunning = false;
         }
         mMainHandler.removeCallbacks(mAutoPagingRunnable);
+    }
+
+    /**
+     * 匀速提词：Rokid 式匀速平滑上滚。
+     * 始终用"整行对齐"的窗口定位，每次向上滚动一行，
+     * 动画时长 = 这一行的字数 ÷ 字/分钟，逐行链式播放，视觉上即文字匀速向上移动。
+     * @return 距下一步应等待的毫秒数；返回 0 表示已到文末、应停止。
+     */
+    private long performAutoScrollStep(String filePath) {
+        TextLayoutResult layout = ensureSeekLayoutReady(filePath);
+        String sourceText = mSeekSourceText;
+        if (layout == null || sourceText == null || layout.lines == null || layout.lines.length == 0) {
+            return 0;
+        }
+        int totalLines = layout.lines.length;
+
+        // 首次 ：锚定到当前 seek 所在行
+        if (!TextUtils.equals(mAutoScrollSource, sourceText) || mAutoScrollLine < 0) {
+            mAutoScrollSource = sourceText;
+            mAutoScrollLine = clamp(mSeekStartLine.get(), 0, totalLines - 1);
+        }
+
+        int topLine = mAutoScrollLine;
+        if (topLine >= totalLines - 1) {
+            // 已到最后一行，定位到末屏后停止
+            seekAutoWindowAtLine(filePath, layout, totalLines - 1, (int) AUTO_SCROLL_TICK_MS);
+            return 0;
+        }
+
+        int nextLine = topLine + 1;
+        // 向上滚一行所"翻过"的字数 = 移出视口的这一行的字数
+        int lineChars = layout.lines[topLine].endUtf16Index - layout.lines[topLine].startUtf16Index;
+        if (lineChars < 1) lineChars = 1;
+        int charsPerMin = Math.max(1, PrompterProUtils.getAutoCharsPerMinute());
+        long duration = Math.round(lineChars * 60000.0 / charsPerMin);
+        duration = clamp((int) duration, 300, 15000);
+
+        seekAutoWindowAtLine(filePath, layout, nextLine, (int) duration);
+        mAutoScrollLine = nextLine;
+        return duration;
+    }
+
+    /** 把滚动窗口定位到以 topLine 开头的整行对齐位置，并通知手机端预览同步。 */
+    private void seekAutoWindowAtLine(String filePath, TextLayoutResult layout, int topLine, int durationMs) {
+        int totalLines = layout.lines.length;
+        int windowLines = layout.maxVisibleLines > 0 ? layout.maxVisibleLines : 1;
+        int safeTop = clamp(topLine, 0, totalLines - 1);
+        int bottomLine = Math.min(totalLines - 1, safeTop + windowLines);
+        int count = bottomLine - safeTop + 1;
+
+        int[] range = layout.windowUtf8Range(safeTop, count);
+        int offset = range.length > 0 ? range[0] : 0;
+        int length = range.length > 1 ? range[1] : 0;
+
+        MaskHeights masks = computeMaskHeightsForManualOrAuto(layout, safeTop, count, windowLines);
+        seekTo(offset, length, masks.topMaskHeight, masks.bottomMaskHeight, durationMs);
+
+        mSeekStartLine.set(safeTop);
+        mSeekLineCount.set(count);
+        notifySeekChanged(filePath, safeTop, count);
     }
 
     private SpeechSessionSpec buildFollowSpeechSessionSpec() {
@@ -2170,7 +2822,21 @@ public class PrompterProService extends Service {
     private void prepareFollowResetToDocStart() {
         String filePath = mSeekFilePath;
         if (filePath == null || filePath.isEmpty()) return;
-        mSeekStartLine.set(0);
+        int desiredLine;
+        int stored = mFollowInitialCursorLine;
+        String storedPath = mFollowInitialCursorFilePath;
+        if (stored >= 0 && TextUtils.equals(filePath, storedPath)) {
+            desiredLine = stored;
+        } else {
+            int pending = peekPendingStartLine(filePath);
+            desiredLine = Math.max(0, pending);
+            if (pending > 0) {
+                consumePendingStartLine(filePath);
+            }
+        }
+        int currentSeekStart = mSeekStartLine.get();
+        int desiredSeekStart = desiredLine > 0 ? desiredLine : currentSeekStart;
+        mSeekStartLine.set(desiredSeekStart > 0 ? desiredSeekStart : 0);
         mSeekLineCount.set(0);
         synchronized (mFollowLock) {
             mFollowAligner = null;
@@ -2236,7 +2902,7 @@ public class PrompterProService extends Service {
             clearFollowHighlight(mSeekFilePath);
             return;
         }
-        if (isFollowInProgress() && mode != MODE_FOLLOW) {
+        if (isFollowInProgress() && mode != MODE_FOLLOW && !isRuntimeConfigChangeInProgress()) {
             PrompterProUtils.setMode(MODE_FOLLOW);
             stopAutoPaging();
             startFollow();
@@ -2258,12 +2924,13 @@ public class PrompterProService extends Service {
                 lastCursorLine = mLastFollowCursorLine;
             }
             boolean justStarted = elapsedMs >= 0L && elapsedMs < 1500L && lastCursorLine < 0;
-            boolean needReset = enterFollow || justStarted;
+            boolean needReset = (enterFollow || justStarted) && !mFollowSessionResetDone;
             if (needReset) {
                 prepareFollowResetToDocStart();
             }
             startFollow();
             if (needReset) {
+                mFollowSessionResetDone = true;
                 resetFollowProgressToDocStartAsync();
             }
             return;
@@ -2441,8 +3108,8 @@ public class PrompterProService extends Service {
         private final String normalizedText;
         private int docPtr = 0;
 
-        private final int backWindow = 100;
-        private final int fwdWindow = 260;
+        private final int backWindow;
+        private final int fwdWindow;
         private final int maxJumpChars = 60;
         private final double midThreshold = 0.82;
         private final double finalThreshold = 0.90;
@@ -2452,7 +3119,17 @@ public class PrompterProService extends Service {
 
         FollowAligner(String text) {
             this.originalText = text;
+            this.backWindow = PrompterProUtils.getFollowBackWindowValue();
+            this.fwdWindow = PrompterProUtils.getFollowFwdWindowValue();
             this.normalizedText = normalize(text);
+        }
+
+        String textSnapshot() {
+            return originalText;
+        }
+
+        int getDocPtr() {
+            return docPtr;
         }
 
         void seekToChar(int pos) {
@@ -2489,7 +3166,8 @@ public class PrompterProService extends Service {
                 bestPos = start + idxInWindow;
                 score = 1.0;
             } else {
-                Match m = fuzzyBest(window, segFocus);
+                int docPtrRel = Math.max(0, docPtr - start);
+                Match m = fuzzyBest(window, segFocus, docPtrRel);
                 bestPos = (m.pos >= 0) ? (start + m.pos) : -1;
                 score = m.score;
             }
@@ -2554,7 +3232,41 @@ public class PrompterProService extends Service {
             }
         }
 
-        private static Match fuzzyBest(String hay, String needle) {
+        /** 近邻范围（字符数，≈5 个汉字）。候选位置与当前进度（docPtr）距离在此范围内 → 完全不扣分。 */
+        private static final int ALIGN_NEAR_RANGE_CHARS = 15;
+        /** 距离扣分的上限（25%）。候选位置再远，最多也只扣 1/4 的原始分（保留 75% 以上），防止远方真匹配被误伤。 */
+        private static final double ALIGN_FAR_PENALTY_MAX_RATIO = 0.25;
+        /** 超过近邻范围后，再走出多少字符达到「扣一半满额」（控制衰减曲线的陡缓）。
+         *  默认 120：= 近邻+120=135 字符时扣 12.5%，= 近邻+240=255 字符时扣满 25%。 */
+        private static final int ALIGN_FAR_PENALTY_HALF_DIST = 120;
+
+        /**
+         * 对「离当前进度越远的候选匹配」按距离线性减分，越远分越低。
+         *
+         * @param rawScore  原始匹配度（0~1），就是逐字符对出来的分数，还没打任何折。
+         * @param relPos    候选位置在「当前搜索切片（hay）」里的偏移下标（从 0 开始数）。
+         * @param docPtrRel 当前进度（docPtr）也换算成「同一搜索切片里的偏移下标」，方便直接算距离。
+         * @return 距离偏移减分后的最终得分。
+         */
+        private static double decayMatchScoreByDistance(double rawScore, int relPos, int docPtrRel) {
+            int dist = Math.abs(relPos - docPtrRel);
+            if (dist <= ALIGN_NEAR_RANGE_CHARS) return rawScore;
+            int exceed = dist - ALIGN_NEAR_RANGE_CHARS;
+            double ratio = exceed / (ALIGN_FAR_PENALTY_HALF_DIST * 1.0);
+            if (ratio > 1.0) ratio = 1.0;
+            double penalty = ALIGN_FAR_PENALTY_MAX_RATIO * ratio;
+            return rawScore * (1.0 - penalty);
+        }
+
+        /**
+         * 用语音识别后的文本（needle），在当前搜索切片（hay）里找出「对得上字最多」且「离当前进度最近」的起始位置。
+         *
+         * @param hay       当前这一轮要搜的文本切片（≈ 向后窗口+向前窗口之和那么长）。
+         * @param needle    语音识别这一轮「末尾几个字」（因为末尾才是"正在念"的，长句只看尾巴）。
+         * @param docPtrRel 当前进度换算成 hay 里的偏移下标，传给打折函数用。
+         * @return Match{pos: 最佳命中在 hay 里的起始下标（-1=没找到）, score: 打折后的最终分}。
+         */
+        private static Match fuzzyBest(String hay, String needle, int docPtrRel) {
             int hLen = hay.length();
             int nLen = needle.length();
             int bestPos = -1;
@@ -2571,7 +3283,8 @@ public class PrompterProService extends Service {
                         match += 0.5;
                     }
                 }
-                double score = match / (double) nLen;
+                double rawScore = match / (double) nLen;
+                double score = decayMatchScoreByDistance(rawScore, i, docPtrRel);
                 if (score > bestScore) {
                     bestScore = score;
                     bestPos = i;

@@ -29,7 +29,9 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.bean.PrompterConfig;
+import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
+import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
@@ -174,7 +176,7 @@ public class PrompterProActivity extends AppCompatActivity implements View.OnCli
     public void onClick(View v) {
         int id = v.getId();
         if (id == R.id.iv_back) {
-            finish();
+            exitToRemoteHome();
             return;
         }
         if (id == R.id.iv_settings) {
@@ -190,6 +192,24 @@ public class PrompterProActivity extends AppCompatActivity implements View.OnCli
             chooseFile();
             return;
         }
+    }
+
+    /**先把眼镜端远程 view 切回 HOME（同时触发 PrompterProService 本地清理）*/
+    private void exitToRemoteHome() {
+        RemoteViewCoordinator.stopActiveViewAndGoHome(
+                this,
+                this::finish,
+                (code, msg) -> runOnUiThread(() -> {
+                    UserPromptHelper.showSetViewFailure(getApplicationContext(),
+                            "prompter.list.setViewHome", code, msg);
+                    finish();
+                })
+        );
+    }
+
+    @Override
+    public void onBackPressed() {
+        exitToRemoteHome();
     }
 
     @Override
@@ -492,7 +512,7 @@ public class PrompterProActivity extends AppCompatActivity implements View.OnCli
         } else {
             message = getString(R.string.prompter_delete_doc_message, fileName);
         }
-        new AlertDialog.Builder(this)
+        AlertDialog alertDialog = new AlertDialog.Builder(this)
                 .setMessage(message)
                 .setNegativeButton(getString(R.string.btn_cancel), null)
                 .setPositiveButton(getString(R.string.btn_sure), new DialogInterface.OnClickListener() {
@@ -541,15 +561,15 @@ public class PrompterProActivity extends AppCompatActivity implements View.OnCli
                                 runOnUiThread(new Runnable() {
                                     @Override
                                     public void run() {
-                                        ToastUtil.toast(PrompterProActivity.this,
-                                                getString(R.string.prompter_remove_remote_failed));
                                     }
                                 });
                             }
                         });
                     }
                 })
-                .show();
+                .create();
+        alertDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private static class DocItem {

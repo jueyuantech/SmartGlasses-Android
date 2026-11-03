@@ -1,6 +1,7 @@
 package com.jueyuantech.glasses.scene;
 
 import android.content.Context;
+import android.content.Intent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -9,13 +10,14 @@ import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.scene.minutes.MinutesConstants;
 import com.jueyuantech.glasses.scene.minutes.MinutesService;
+import com.jueyuantech.glasses.scene.prompter.PrompterProService;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneController;
 import com.jueyuantech.venussdk.VNConstant;
 import com.jueyuantech.venussdk.cb.VNCommonCallBack;
 
 public final class RemoteViewCoordinator {
     public interface FailureHandler {
-        void onFailure(@Nullable String msg);
+        void onFailure(int code, @Nullable String msg);
     }
 
     private RemoteViewCoordinator() {
@@ -88,7 +90,7 @@ public final class RemoteViewCoordinator {
 
             @Override
             public void onError(int code, String msg) {
-                onFailure.onFailure(msg);
+                onFailure.onFailure(code, msg);
             }
         });
     }
@@ -101,6 +103,11 @@ public final class RemoteViewCoordinator {
                 break;
             case MinutesConstants.REMOTE_VIEW_ID:
                 context.startService(MinutesService.createStopIntent(context));
+                break;
+            case VNConstant.View.PROMPTER:
+                Intent prompterIntent = new Intent(context, PrompterProService.class);
+                prompterIntent.setAction(PrompterProService.ACTION_REMOTE_VIEW_HOME);
+                context.startService(prompterIntent);
                 break;
             default:
                 break;

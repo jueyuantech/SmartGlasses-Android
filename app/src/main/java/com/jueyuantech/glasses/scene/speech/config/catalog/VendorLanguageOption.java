@@ -9,6 +9,7 @@ import java.util.List;
 public final class VendorLanguageOption {
     private String langId;
     private String vendorTag;
+    private String reverseSourceLangId;
     private List<VendorLanguageOption> targets;
 
     @NonNull
@@ -16,6 +17,9 @@ public final class VendorLanguageOption {
 
     @NonNull
     public String getVendorTag() { return vendorTag; }
+
+    @Nullable
+    public String getReverseSourceLangId() { return reverseSourceLangId; }
 
     @NonNull
     public List<VendorLanguageOption> getTargets() {

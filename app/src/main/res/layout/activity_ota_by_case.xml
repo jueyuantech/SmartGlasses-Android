@@ -48,13 +48,14 @@
             android:visibility="gone" />
     </RelativeLayout>
 
+    <!-- 底部操作按钮固定在屏幕底部，任何方向都可见可点 -->
     <RelativeLayout
         android:id="@+id/rl_container_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:layout_marginTop="30dp"
-        android:layout_marginBottom="50dp"
+        android:layout_marginTop="25dp"
+        android:layout_marginBottom="30dp"
         android:orientation="vertical">
 
         <FrameLayout
@@ -104,19 +105,21 @@
             android:layout_marginTop="12dp"
             android:clickable="true"
             android:focusable="true"
-            android:text="重新选盒"
+            android:text="@string/ota_dialog_reselect_case_positive"
             android:textAppearance="@style/TextAppearance.AppCompat.Body2"
             android:textColor="@color/venus_green"
             android:visibility="gone" />
     </RelativeLayout>
 
+    <!-- 进度条固定在按钮上方 -->
     <RelativeLayout
         android:id="@+id/rl_container_progress"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_above="@id/rl_container_footer"
         android:layout_marginHorizontal="20dp"
-        android:layout_marginVertical="20dp">
+        android:layout_marginVertical="20dp"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/tv_progress"
@@ -155,44 +158,221 @@
             android:thumbOffset="0dp" />
     </RelativeLayout>
 
-    <RelativeLayout
-        android:id="@+id/rl_container_debug_buttons"
+    <!-- 中间内容区可滚动：横屏高度不足时不再被裁切，竖屏内容少时垂直居中 -->
+    <ScrollView
+        android:id="@+id/sv_ota_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_below="@id/rl_container_header"
-        android:layout_marginHorizontal="35dp"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_body"
-        android:padding="10dp"
-        android:visibility="gone" />
-
-    <RelativeLayout
-        android:id="@+id/rl_container_version_info"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
         android:layout_above="@id/rl_container_progress"
-        android:layout_below="@id/rl_container_header"
-        android:layout_marginHorizontal="20dp"
-        android:layout_marginTop="20dp"
-        android:background="@drawable/bg_body"
-        android:padding="20dp">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/tv_version_name"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.AppCompat.Medium"
-            android:textStyle="bold"
-            tools:text="H6 Firmware 1.0.0" />
-
-        <TextView
-            android:id="@+id/tv_version_info"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_below="@id/tv_version_name"
-            android:layout_marginTop="12dp"
-            android:textAppearance="@style/TextAppearance.AppCompat.Small"
-            tools:text="H6 眼镜盒升级说明" />
-    </RelativeLayout>
+            android:gravity="center_vertical"
+            android:orientation="vertical">
+
+            <RelativeLayout
+                android:id="@+id/rl_container_debug_buttons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="35dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_body"
+                android:padding="10dp"
+                android:visibility="gone" />
+
+            <RelativeLayout
+                android:id="@+id/rl_container_version_info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="25dp">
+
+                <ImageView
+                    android:id="@+id/iv_ota_logo"
+                    android:layout_width="180dp"
+                    android:layout_height="180dp"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="8dp"
+                    android:adjustViewBounds="true"
+                    android:src="@drawable/ic_ota_logo" />
+
+                <RelativeLayout
+                    android:id="@+id/rl_ota_status_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/iv_ota_logo"
+                    android:layout_marginTop="25dp"
+                    android:padding="15dp"
+                    android:background="@drawable/bg_body">
+
+                    <TextView
+                        android:id="@+id/tv_ota_card_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/ota_direct_status_title"
+                        android:textAppearance="@style/TextAppearance.AppCompat.Large"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_ota_stage_desc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@id/tv_ota_card_title"
+                        android:layout_marginTop="8dp"
+                        android:minLines="4"
+                        android:textAppearance="@style/TextAppearance.AppCompat.Medium"
+                        android:text="@string/ota_by_case_step_download" />
+
+                    <androidx.constraintlayout.widget.ConstraintLayout
+                        android:id="@+id/cl_ota_stepper"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_below="@id/tv_ota_stage_desc"
+                        android:layout_marginTop="30dp">
+
+                        <ImageView
+                            android:id="@+id/iv_ota_step1_icon"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:src="@drawable/ic_ota_download_active"
+                            android:layout_marginStart="15dp"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent"
+                            app:layout_constraintHorizontal_chainStyle="spread_inside"
+                            app:layout_constraintEnd_toStartOf="@id/v_ota_line1" />
+
+                        <View
+                            android:id="@+id/v_ota_line1"
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:background="@drawable/bg_ota_step_line_inactive"
+                            app:layout_constraintStart_toEndOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintEnd_toStartOf="@id/iv_ota_step2_icon"
+                            app:layout_constraintTop_toTopOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintBottom_toBottomOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintHorizontal_weight="1" />
+
+                        <ImageView
+                            android:id="@+id/iv_ota_step2_icon"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:src="@drawable/ic_ota_case_connect_inactive"
+                            app:layout_constraintStart_toEndOf="@id/v_ota_line1"
+                            app:layout_constraintTop_toTopOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintEnd_toStartOf="@id/v_ota_line2" />
+
+                        <View
+                            android:id="@+id/v_ota_line2"
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:background="@drawable/bg_ota_step_line_inactive"
+                            app:layout_constraintStart_toEndOf="@id/iv_ota_step2_icon"
+                            app:layout_constraintEnd_toStartOf="@id/iv_ota_step3_icon"
+                            app:layout_constraintTop_toTopOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintBottom_toBottomOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintHorizontal_weight="1" />
+
+                        <ImageView
+                            android:id="@+id/iv_ota_step3_icon"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:src="@drawable/ic_ota_trans_inactive"
+                            app:layout_constraintStart_toEndOf="@id/v_ota_line2"
+                            app:layout_constraintTop_toTopOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintEnd_toStartOf="@id/v_ota_line3" />
+
+                        <View
+                            android:id="@+id/v_ota_line3"
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:background="@drawable/bg_ota_step_line_inactive"
+                            app:layout_constraintStart_toEndOf="@id/iv_ota_step3_icon"
+                            app:layout_constraintEnd_toStartOf="@id/iv_ota_step4_icon"
+                            app:layout_constraintTop_toTopOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintBottom_toBottomOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintHorizontal_weight="1" />
+
+                        <ImageView
+                            android:id="@+id/iv_ota_step4_icon"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:src="@drawable/ic_ota_write_inactive"
+                            android:layout_marginEnd="15dp"
+                            app:layout_constraintStart_toEndOf="@id/v_ota_line3"
+                            app:layout_constraintTop_toTopOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintEnd_toEndOf="parent" />
+
+                        <TextView
+                            android:id="@+id/tv_ota_step1_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/ota_by_case_step_download"
+                            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+                            android:textColor="@color/ota_step_active"
+                            app:layout_constraintTop_toBottomOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintStart_toStartOf="@id/iv_ota_step1_icon"
+                            app:layout_constraintEnd_toEndOf="@id/iv_ota_step1_icon" />
+
+                        <TextView
+                            android:id="@+id/tv_ota_step2_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/ota_by_case_step_connect_case"
+                            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+                            android:textColor="@color/ota_step_inactive"
+                            app:layout_constraintTop_toBottomOf="@id/iv_ota_step2_icon"
+                            app:layout_constraintStart_toStartOf="@id/iv_ota_step2_icon"
+                            app:layout_constraintEnd_toEndOf="@id/iv_ota_step2_icon" />
+
+                        <TextView
+                            android:id="@+id/tv_ota_step3_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/ota_by_case_step_transfer"
+                            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+                            android:textColor="@color/ota_step_inactive"
+                            app:layout_constraintTop_toBottomOf="@id/iv_ota_step3_icon"
+                            app:layout_constraintStart_toStartOf="@id/iv_ota_step3_icon"
+                            app:layout_constraintEnd_toEndOf="@id/iv_ota_step3_icon" />
+
+                        <TextView
+                            android:id="@+id/tv_ota_step4_label"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/ota_by_case_step_write"
+                            android:textAppearance="@style/TextAppearance.AppCompat.Body2"
+                            android:textColor="@color/ota_step_inactive"
+                            app:layout_constraintTop_toBottomOf="@id/iv_ota_step4_icon"
+                            app:layout_constraintStart_toStartOf="@id/iv_ota_step4_icon"
+                            app:layout_constraintEnd_toEndOf="@id/iv_ota_step4_icon" />
+
+                    </androidx.constraintlayout.widget.ConstraintLayout>
+                </RelativeLayout>
+
+                <TextView
+                    android:id="@+id/tv_ota_keep_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/rl_ota_status_card"
+                    android:layout_marginTop="20dp"
+                    android:gravity="center"
+                    android:text="@string/ota_progress_keep_hint"
+                    android:textAppearance="@style/TextAppearance.AppCompat.Small"
+                    android:textColor="@color/ota_step_active"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+            </RelativeLayout>
+        </LinearLayout>
+    </ScrollView>
 
 </RelativeLayout>

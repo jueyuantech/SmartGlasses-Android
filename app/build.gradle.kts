@@ -21,10 +21,10 @@ android {
 
     defaultConfig {
         applicationId = "com.jueyuantech.glasses"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.3.5" + "_" + getGitCommitVersion()
+        versionCode = 19
+        versionName = "1.5.0" + "_" + getGitCommitVersion()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -90,6 +90,31 @@ android {
             jniLibs.srcDirs("libs")
         }
     }
+
+    packaging {
+        resources {
+            pickFirsts += setOf(
+                "META-INF/io.netty.versions.properties",
+                "META-INF/io.netty.versions_common.properties",
+                "META-INF/versions/**",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
+                "META-INF/NOTICE",
+                "META-INF/NOTICE.txt",
+                "META-INF/DEPENDENCIES",
+                "META-INF/ASL-2.0.txt",
+                "META-INF/LGPL-3.0.txt",
+                "META-INF/INDEX.LIST",
+                "META-INF/MANIFEST.MF"
+            )
+            excludes += setOf(
+                "META-INF/*.SF",
+                "META-INF/*.DSA",
+                "META-INF/*.RSA",
+                "META-INF/SIGNING-*"
+            )
+        }
+    }
 }
 
 dependencies {
@@ -116,6 +141,7 @@ dependencies {
     implementation("com.tencent:mmkv:1.3.1")
     implementation("me.jessyan:autosize:1.2.1")
     implementation("com.googlecode.juniversalchardet:juniversalchardet:1.0.3")
+    implementation("com.github.gkonovalov.android-vad:webrtc:2.0.6")
 
     // 核心包（必须）
     implementation("org.msgpack:msgpack-core:0.9.7")
@@ -125,6 +151,8 @@ dependencies {
     implementation("com.fasterxml.jackson.core:jackson-databind:2.15.2")
 
     implementation("org.lz4:lz4-java:1.8.0")
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
 
     implementation(files("libs/AMap3DMap_10.0.700_AMapNavi_10.0.700_AMapSearch_9.7.2_AMapLocation_6.4.5_20240508.jar"))
 
@@ -133,7 +161,7 @@ dependencies {
     implementation("com.airbnb.android:lottie:4.2.2")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
-    implementation("com.microsoft.cognitiveservices.speech:client-sdk:1.40.0")
+    implementation("com.microsoft.cognitiveservices.speech:client-sdk:1.51.0")
 
     implementation("com.hjq:xxpermissions:8.2")
     implementation(files("libs/SparkChain.aar"))
@@ -144,7 +172,7 @@ dependencies {
 
     implementation ("com.googlecode.libphonenumber:libphonenumber:8.13.5")
 
-    implementation(files("libs/VenusSDK_v1.8.4-v20250709.01_1b524cb_release.aar"))
+    implementation(files("libs/VenusSDK_v2.0.1-master_dbe7d79_release.aar"))
     implementation(project(":floatair-device"))
 }
 

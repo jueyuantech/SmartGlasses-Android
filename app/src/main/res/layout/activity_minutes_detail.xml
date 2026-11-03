@@ -68,7 +68,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:textColor="#80000000"
+                    android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
@@ -103,7 +103,7 @@
                 android:background="@drawable/bg_btn_func_switch"
                 android:gravity="center"
                 android:text="@string/minutes_tab_summary"
-                android:textColor="@android:color/black"
+                android:textColor="@color/title_color_dark"
                 android:textSize="18sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -128,7 +128,7 @@
                     android:layout_height="0dp"
                     android:layout_weight="1"
                     android:gravity="top"
-                    android:textColor="@android:color/black"
+                    android:textColor="@color/title_color_dark"
                     android:textSize="18sp" />
 
                 <TextView
@@ -181,7 +181,7 @@
                         android:layout_height="wrap_content"
                         android:layout_alignParentStart="true"
                         android:text="00:00"
-                        android:textColor="#80000000"
+                        android:textColor="@color/text_secondary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
@@ -201,7 +201,7 @@
                         android:layout_height="wrap_content"
                         android:layout_alignParentEnd="true"
                         android:text="00:00"
-                        android:textColor="#80000000"
+                        android:textColor="@color/text_secondary"
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </RelativeLayout>

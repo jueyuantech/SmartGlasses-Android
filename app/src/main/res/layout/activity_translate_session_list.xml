@@ -74,7 +74,7 @@
                 android:layout_height="match_parent"
                 android:gravity="center"
                 android:text="@string/translate_session_list_empty"
-                android:textColor="#80000000"
+                android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
         </FrameLayout>
     </com.google.android.material.card.MaterialCardView>

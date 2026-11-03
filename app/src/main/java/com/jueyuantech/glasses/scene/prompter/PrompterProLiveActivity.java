@@ -31,9 +31,11 @@ import androidx.core.graphics.drawable.DrawableCompat;
 
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.common.UserPromptHelper;
+import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
 import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.venussdk.VNConstant;
+import com.jueyuantech.venussdk.cb.VNCommonCallBack;
 
 import java.io.File;
 import java.util.Locale;
@@ -42,6 +44,7 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
 
     private static final String EXTRA_FILE_PATH = "extra_file_path";
     private static final String EXTRA_AUTO_START = "extra_auto_start";
+    private static final String EXTRA_START_LINE = "extra_start_line";
     private static final String TIME_HMS_FORMAT = "%02d:%02d:%02d";
 
     private ImageView mBackIv;
@@ -79,6 +82,7 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
     private int mFontLevel = 1;
     private boolean mAutoStart;
     private boolean mAutoStartHandled;
+    private int mPendingStartLine = 0;
 
     private PrompterProService mService;
     private boolean mServiceBound;
@@ -239,6 +243,8 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
             mFile = new File(path);
         }
         mAutoStart = getIntent() != null && getIntent().getBooleanExtra(EXTRA_AUTO_START, false);
+        int startLine = getIntent() != null ? getIntent().getIntExtra(EXTRA_START_LINE, 0) : 0;
+        mPendingStartLine = Math.max(0, startLine);
 
         mBackIv = findViewById(R.id.iv_back);
         mSettingsIv = findViewById(R.id.iv_settings);
@@ -311,7 +317,7 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
     public void onClick(View v) {
         int id = v.getId();
         if (id == R.id.iv_back) {
-            exitByBack();
+            confirmExitByBackIfNeeded();
             return;
         }
         if (id == R.id.iv_settings) {
@@ -330,7 +336,23 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
 
     @Override
     public void onBackPressed() {
-        exitByBack();
+        confirmExitByBackIfNeeded();
+    }
+
+    private void confirmExitByBackIfNeeded() {
+        if (!isAnyPrompting()) {
+            exitByBack();
+            return;
+        }
+        AlertDialog alertDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.prompter_exit_dialog_title)
+                .setMessage(getString(R.string.prompter_exit_dialog_message, getString(R.string.func_prompter)))
+                .setPositiveButton(R.string.prompter_exit_dialog_direct_exit, (dialog, which) -> endPrompterAndExit())
+                .setNegativeButton(R.string.prompter_exit_dialog_run_background, (dialog, which) -> exitByBack())
+                .setNeutralButton(R.string.btn_cancel, null)
+                .create();
+        alertDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private void loadFile() {
@@ -599,7 +621,8 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
                 }
                 mPendingStartAfterSetFileAck = true;
                 mPendingStartFilePath = filePath;
-                mService.startPrompterFile(filePath);
+                mService.startPrompterFileWithStartLine(filePath, mPendingStartLine);
+                mPendingStartLine = 0;
             }
 
             @Override
@@ -607,14 +630,44 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
                 setStartingInProgress(false);
                 mPendingStartAfterSetFileAck = false;
                 mPendingStartFilePath = null;
-                UserPromptHelper.showGenericFailure(
+                UserPromptHelper.showSetViewFailure(
                         PrompterProLiveActivity.this,
                         "prompter.live.remotePrepare",
                         code,
-                        msg,
-                        R.string.tips_remote_config_sync_failed
+                        msg
                 );
                 syncUiStateFromService();
+            }
+        });
+    }
+
+    private void startSceneEntry() {
+        if (!DeviceManager.getInstance().isDeviceConnected()) {
+            ToastUtil.toast(this, R.string.tips_no_device_connected);
+            return;
+        }
+        if (PrompterProUtils.getMode() == 0
+                && !UserPromptHelper.ensureNetworkAvailable(this, "prompter.live.startSceneEntry")) {
+            return;
+        }
+        DeviceManager.getInstance().requestSetView(VNConstant.View.PROMPTER, new VNCommonCallBack<Void>() {
+            @Override
+            public void onDelivered() {
+            }
+
+            @Override
+            public void onSuccess(Void unused) {
+                runOnUiThread(PrompterProLiveActivity.this::startPrompterForThisDoc);
+            }
+
+            @Override
+            public void onError(int code, String msg) {
+                runOnUiThread(() -> UserPromptHelper.showSetViewFailure(
+                        PrompterProLiveActivity.this,
+                        "prompter.live.setView",
+                        code,
+                        msg
+                ));
             }
         });
     }
@@ -625,7 +678,7 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
             showSwitchViewDialog(blockingViewId);
             return;
         }
-        startPrompterForThisDoc();
+        startSceneEntry();
     }
 
     private int resolveBlockingViewId() {
@@ -656,11 +709,11 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
         RemoteViewCoordinator.stopViewAndGoHome(
                 this,
                 blockingViewId,
-                () -> runOnUiThread(this::startPrompterForThisDoc),
-                msg -> runOnUiThread(() -> UserPromptHelper.showSetViewFailure(
+                () -> runOnUiThread(this::startSceneEntry),
+                (code, msg) -> runOnUiThread(() -> UserPromptHelper.showSetViewFailure(
                         PrompterProLiveActivity.this,
                         "prompter.live.start",
-                        -1,
+                        code,
                         msg
                 ))
         );

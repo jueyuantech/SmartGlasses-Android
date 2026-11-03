@@ -74,8 +74,11 @@ public class SplashActivity extends AppCompatActivity {
     private void showAgreementDialog() {
         LayoutInflater inflater = LayoutInflater.from(this);
         View dialogView = inflater.inflate(R.layout.dialog_agreement, null);
+        TextView titleTv = dialogView.findViewById(R.id.tv_title);
         TextView contentTv = dialogView.findViewById(R.id.tv_content);
+        titleTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.title_color_dark));
         initAgreementTipLink(contentTv);
+        contentTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.title_color_dark));
         Button positiveBtn = dialogView.findViewById(R.id.btn_positive);
         positiveBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -84,6 +87,8 @@ public class SplashActivity extends AppCompatActivity {
             }
         });
         Button negativeBtn = dialogView.findViewById(R.id.btn_negative);
+        negativeBtn.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.blue_button_bg));
+        negativeBtn.setBackgroundResource(R.drawable.bg_secondary_action);
         negativeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

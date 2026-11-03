@@ -13,11 +13,20 @@ import static com.jueyuantech.glasses.common.Constants.MMKV_AGREEMENT_ACCEPT_KEY
 import static com.jueyuantech.glasses.common.Constants.MMKV_APP_IMPROVEMENT_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_APP_VERSION_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_HEARTBEAT_KEY;
+import static com.jueyuantech.glasses.common.Constants.MMKV_NIGHT_MODE_KEY;
+import static com.jueyuantech.glasses.common.Constants.NIGHT_MODE_DEFAULT;
+import static com.jueyuantech.glasses.common.Constants.NIGHT_MODE_FOLLOW_SYSTEM;
+import static com.jueyuantech.glasses.common.Constants.NIGHT_MODE_NO;
+import static com.jueyuantech.glasses.common.Constants.NIGHT_MODE_YES;
 
+import android.app.Activity;
 import android.app.Application;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+
+import androidx.appcompat.app.AppCompatDelegate;
 
 import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.db.DBWorker;
@@ -32,6 +41,11 @@ import com.iflytek.cloud.SpeechUtility;
 import com.jueyuantech.venussdk.VNOptions;
 import com.jueyuantech.venussdk.VNSDK;
 import com.tencent.mmkv.MMKV;
+
+import me.jessyan.autosize.AutoAdaptStrategy;
+import me.jessyan.autosize.AutoSize;
+import me.jessyan.autosize.AutoSizeConfig;
+import me.jessyan.autosize.DefaultAutoAdaptStrategy;
 
 import java.io.File;
 
@@ -49,9 +63,26 @@ public class MyApplication extends Application {
         super.onCreate();
         mContext = getApplicationContext();
 
+        // 大屏设备（平板，最短边 >= 600dp）上禁用 AutoSize 按手机竖屏设计稿 392dp 宽度等比缩放，
+        // 否则所有页面都会被放大裁切。通过自定义适配策略全局关闭，覆盖全部 Activity。
+        AutoSizeConfig.getInstance().setAutoAdaptStrategy(new AutoAdaptStrategy() {
+            @Override
+            public void applyAdapt(Object target, Activity activity) {
+                if (activity != null
+                        && activity.getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+                    AutoSize.cancelAdapt(activity);
+                } else {
+                    new DefaultAutoAdaptStrategy().applyAdapt(target, activity);
+                }
+            }
+        });
+
         String rootDir = MMKV.initialize(this);
         MmkvUtil.getInstance();
         //LogUtil.i("MMKV root: " + rootDir);
+
+        // 深色模式：必须在首个 Activity 创建前恢复用户选择
+        applyNightMode();
 
         AssistantController.init(this);
         AssistantSceneStore.init(this);
@@ -62,6 +93,42 @@ public class MyApplication extends Application {
 
     public static Context getInstance() {
         return mContext;
+    }
+
+    private void applyNightMode() {
+        int mode = (int) MmkvUtil.decode(MMKV_NIGHT_MODE_KEY, NIGHT_MODE_DEFAULT);
+        int delegateMode;
+        switch (mode) {
+            case NIGHT_MODE_NO:
+                delegateMode = AppCompatDelegate.MODE_NIGHT_NO;
+                break;
+            case NIGHT_MODE_YES:
+                delegateMode = AppCompatDelegate.MODE_NIGHT_YES;
+                break;
+            case NIGHT_MODE_FOLLOW_SYSTEM:
+            default:
+                delegateMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+                break;
+        }
+        AppCompatDelegate.setDefaultNightMode(delegateMode);
+    }
+
+    public static void setNightMode(int mode) {
+        MmkvUtil.encode(MMKV_NIGHT_MODE_KEY, mode);
+        int delegateMode;
+        switch (mode) {
+            case NIGHT_MODE_NO:
+                delegateMode = AppCompatDelegate.MODE_NIGHT_NO;
+                break;
+            case NIGHT_MODE_YES:
+                delegateMode = AppCompatDelegate.MODE_NIGHT_YES;
+                break;
+            case NIGHT_MODE_FOLLOW_SYSTEM:
+            default:
+                delegateMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+                break;
+        }
+        AppCompatDelegate.setDefaultNightMode(delegateMode);
     }
 
     public static void initApp() {
@@ -75,7 +142,6 @@ public class MyApplication extends Application {
             appInitialized = true;
         }
         initExternalFilesDir();
-        checkAppVersion();
 
         int heartbeat = (int) MmkvUtil.decode(MMKV_HEARTBEAT_KEY, HEARTBEAT_DEFAULT);
         VNOptions options = new VNOptions();
@@ -156,29 +222,15 @@ public class MyApplication extends Application {
         setAppImprovementEnabled(false);
     }
 
-    private static void checkAppVersion() {
-        int oldVersion = (int) MmkvUtil.decode(MMKV_APP_VERSION_KEY, APP_VERSION_DEFAULT);
-        int currentVersion = BuildConfig.VERSION_CODE;
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
 
-        // 只处理从低版本升级的情况
-        if (oldVersion > 0 && oldVersion < currentVersion) {
-            // 检查升级过程中是否经过了特定的目标版本
-            if (oldVersion < 3 && currentVersion >= 3) {
-                performUpgradeToVersion3();
-            }
-            if (oldVersion < 4 && currentVersion >= 4) {
-                performUpgradeToVersion3();
-            }
-            if (oldVersion < 11 && currentVersion >= 11) {
-                performUpgradeToVersion3();
-            }
-        }
-
-        // 保存当前版本号
-        MmkvUtil.encode(MMKV_APP_VERSION_KEY, currentVersion);
     }
 
-    private static void performUpgradeToVersion3() {
-        MmkvUtil.getInstance().removeKey(Constants.MMKV_STT_LANGUAGE_CONFIG_KEY);
+    @Override
+    public void onLowMemory() {
+        super.onLowMemory();
+
     }
 }

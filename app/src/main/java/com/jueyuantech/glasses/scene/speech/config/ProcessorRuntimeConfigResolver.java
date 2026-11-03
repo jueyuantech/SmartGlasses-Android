@@ -13,14 +13,11 @@ import com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore;
 
 public final class ProcessorRuntimeConfigResolver {
     private final CapabilityRegistry capabilityRegistry;
-    private final SpeechSelectionStore selectionStore;
     private final DefaultLanguagePolicy defaultPolicy;
 
     public ProcessorRuntimeConfigResolver(@NonNull CapabilityRegistry capabilityRegistry,
-                                          @NonNull SpeechSelectionStore selectionStore,
                                           @NonNull DefaultLanguagePolicy defaultPolicy) {
         this.capabilityRegistry = capabilityRegistry;
-        this.selectionStore = selectionStore;
         this.defaultPolicy = defaultPolicy;
     }
 
@@ -30,7 +27,7 @@ public final class ProcessorRuntimeConfigResolver {
         if (capability == null) {
             return new ProcessorRuntimeConfig(processorId, null, null, null, null);
         }
-        LanguageSelection selection = selectionStore.getSelection(processorId);
+        LanguageSelection selection = SpeechSelectionStore.getSelection(processorId);
         String sourceLanguageId = normalizeSourceLanguage(capability, selection == null ? null : selection.getSourceLanguageId());
         VendorLanguageOption sourceOption = sourceLanguageId == null ? null : capability.findSource(sourceLanguageId);
         String targetLanguageId = normalizeTargetLanguage(capability, sourceOption, selection == null ? null : selection.getTargetLanguageId());
@@ -86,6 +83,10 @@ public final class ProcessorRuntimeConfigResolver {
         if (selectedSourceLanguage != null && capability.findSource(selectedSourceLanguage) != null) {
             return selectedSourceLanguage;
         }
+        String fallback = Bcp47LanguageFallback.resolveSourceLanguageId(capability, selectedSourceLanguage);
+        if (fallback != null) {
+            return fallback;
+        }
         return defaultPolicy.resolveDefaultSourceLanguage(capability);
     }
 
@@ -98,6 +99,12 @@ public final class ProcessorRuntimeConfigResolver {
         }
         if (selectedTargetLanguage != null && sourceOption.findTarget(selectedTargetLanguage) != null) {
             return selectedTargetLanguage;
+        }
+        if (selectedTargetLanguage != null) {
+            String fallback = Bcp47LanguageFallback.resolveTargetLanguageId(sourceOption, selectedTargetLanguage);
+            if (fallback != null) {
+                return fallback;
+            }
         }
         return defaultPolicy.resolveDefaultTargetLanguage(capability, sourceOption.getLangId());
     }
@@ -127,6 +134,9 @@ public final class ProcessorRuntimeConfigResolver {
             }
             if ("ko".equalsIgnoreCase(languageId)) {
                 return "ko-KR";
+            }
+            if ("ar".equalsIgnoreCase(languageId)) {
+                return "ar-SA";
             }
             return languageId;
         }

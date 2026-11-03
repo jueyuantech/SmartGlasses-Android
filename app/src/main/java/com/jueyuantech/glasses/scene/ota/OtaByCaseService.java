@@ -168,7 +168,7 @@ public class OtaByCaseService extends Service {
     public void onCreate() {
         super.onCreate();
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        ensureForeground("Idle");
+        ensureForeground(getString(R.string.ota_notif_idle));
         CaseOtaStore.getInstance().setServiceRunning(true);
         CaseOtaStore.getInstance().markIdle("Service created (idle)");
     }
@@ -203,7 +203,7 @@ public class OtaByCaseService extends Service {
                 String deviceAddress = intent.getStringExtra(EXTRA_DEVICE_ADDRESS);
                 String deviceName = intent.getStringExtra(EXTRA_DEVICE_NAME);
                 if (deviceAddress == null || deviceAddress.isEmpty()) {
-                    store.setError("Missing device address for CONNECT");
+                    store.setError(getString(R.string.ota_missing_device_address_for_connect));
                     break;
                 }
                 if (deviceName == null || deviceName.isEmpty()) deviceName = deviceAddress;
@@ -282,7 +282,7 @@ public class OtaByCaseService extends Service {
     @Override
     public void onDestroy() {
         disconnectAndShutdown("Service destroyed");
-        sessionExecutor.shutdownNow();
+        sessionExecutor.shutdown();
         super.onDestroy();
     }
 
@@ -336,23 +336,40 @@ public class OtaByCaseService extends Service {
     // =========================================================================
     private void handleConnect(@NonNull String deviceName, @NonNull String deviceAddress) {
         CaseOtaStore store = CaseOtaStore.getInstance();
+        Thread.interrupted();
         try {
-            File firmwareFile = resolveConfiguredFirmwareFile();
-            String displayName = firmwareFile.getName();
-            String versionName = stripExtension(displayName);
+            String displayName;
+            String versionName;
+            long firmwareSize = 0L;
+            boolean firmwareReady = true;
+            try {
+                File firmwareFile = resolveConfiguredFirmwareFile();
+                displayName = firmwareFile.getName();
+                versionName = stripExtension(displayName);
+                firmwareSize = firmwareFile.length();
+                store.appendLog("Firmware ready: " + displayName + " size=" + firmwareSize);
+            } catch (IOException ignored) {
+                displayName = "(battery-check)";
+                versionName = "";
+                firmwareReady = false;
+                store.appendLog("No firmware configured; connecting in battery-check mode");
+            }
             store.beginSession(deviceName, deviceAddress, displayName, versionName);
-            ensureForeground("Connected");
-            currentUploadSize = firmwareFile.length();
-            store.appendLog("Firmware ready: " + displayName + " size=" + firmwareFile.length());
+            ensureForeground(getString(R.string.ota_notif_connecting));
+            if (firmwareReady) {
+                currentUploadSize = firmwareSize;
+            }
             connectAndAwaitReady(deviceName, deviceAddress);
             store.updateStage("Connected", "GATT ready");
-            updateNotificationContent("Connected");
+            updateNotificationContent(getString(R.string.ota_notif_connected));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            store.setError("Interrupted during connect");
+            store.setError(getString(R.string.ota_interrupted_during_connect));
+            updateNotificationContent(getString(R.string.ota_notif_failed));
         } catch (Exception error) {
             String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
             store.setError(message);
+            updateNotificationContent(getString(R.string.ota_notif_failed));
         }
     }
 
@@ -363,7 +380,7 @@ public class OtaByCaseService extends Service {
             File assetFile = resolveConfiguredFirmwareFile();
             String displayName = assetFile.getName();
             String versionName = stripExtension(displayName);
-            ensureForeground("Running");
+            ensureForeground(getString(R.string.ota_notif_uploading));
             store.beginSession(deviceName, deviceAddress, displayName, versionName);
             currentUploadSize = assetFile.length();
             store.updateStage("Preparing", "Firmware ready: " + assetFile.getName());
@@ -376,15 +393,15 @@ public class OtaByCaseService extends Service {
             startLegOta(0);
             startLegOta(1);
             waitForTerminalOtaState();
-            store.setCompleted("Case OTA completed");
-            updateNotificationContent("Completed");
+            store.setCompleted(getString(R.string.ota_completed));
+            updateNotificationContent(getString(R.string.ota_notif_completed));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            store.setError("Interrupted");
+            store.setError(getString(R.string.ota_interrupted));
         } catch (Exception error) {
             String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
             store.setError(message);
-            updateNotificationContent("Failed");
+            updateNotificationContent(getString(R.string.ota_notif_failed));
         }
     }
 
@@ -397,7 +414,7 @@ public class OtaByCaseService extends Service {
             public void onReady() {
                 store.setConnected(true, "Connected to " + deviceName);
                 store.appendLog("GATT ready");
-                updateNotificationContent("Connected");
+                updateNotificationContent(getString(R.string.ota_notif_connected));
                 java.util.concurrent.CountDownLatch latch = readyLatch;
                 if (latch != null) latch.countDown();
             }
@@ -433,11 +450,11 @@ public class OtaByCaseService extends Service {
             }
         });
         store.updateStage("Connecting", "Connecting to " + deviceName);
-        updateNotificationContent("Connecting");
+        updateNotificationContent(getString(R.string.ota_notif_connecting));
         caseBleGattClient.connect(deviceAddress);
         java.util.concurrent.CountDownLatch latch = readyLatch;
         if (latch == null || !latch.await(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            throw new IOException("Connect timeout");
+            throw new IOException(getString(R.string.ota_connect_timeout));
         }
         if (!pendingError.isEmpty()) throw new IOException(pendingError);
         if (!disconnectReason.isEmpty() && (caseBleGattClient == null || !caseBleGattClient.isReady())) {
@@ -729,7 +746,7 @@ public class OtaByCaseService extends Service {
             long fileSize = snap.nandFirmwareZipSize;
             if (TextUtils.isEmpty(versionName) || fileSize <= 0L) {
                 store.appendLog("Resume-Start requires prior NAND firmware info: click 'Get NAND' first (need version+size from box)");
-                store.setError("NAND firmware info missing, query status/nand before resume-start");
+                store.setError(getString(R.string.ota_nand_firmware_info_missing));
                 return;
             }
             final File assetFile = resolveConfiguredFirmwareFile();
@@ -906,7 +923,7 @@ public class OtaByCaseService extends Service {
     private JSONObject startZipUpload(@NonNull String versionName, long fileSize, boolean resume, long forcedOffset) throws Exception {
         uploadStartElapsedMs = SystemClock.elapsedRealtime();
         publishUploadProgress(0L, "Upload start" + (resume ? " (resume=true)" : ""));
-        updateNotificationContent(resume ? "Uploading (resume)" : "Uploading");
+        updateNotificationContent(resume ? getString(R.string.ota_notif_uploading_resume) : getString(R.string.ota_notif_uploading));
         JSONObject command = new JSONObject();
         command.put("cmd", "upload");
         command.put("action", "start");
@@ -917,7 +934,6 @@ public class OtaByCaseService extends Service {
         if (resume) {
             command.put("resume", true);
         }
-        CaseOtaStore.getInstance().appendTxLog(command.toString());
         JSONObject startResult = sendCommandAndAwaitWithReadFallback(command,
                 event -> ("upload".equals(event.optString("cmd"))
                         && event.optBoolean("success")
@@ -939,7 +955,7 @@ public class OtaByCaseService extends Service {
         CaseBleGattClient gattClient = requireGattClient();
         long fileLength = file.length();
         if (startOffset > fileLength) {
-            throw new IOException("Resume offset " + startOffset + " exceeds file size " + fileLength);
+            throw new IOException(getString(R.string.ota_resume_offset_exceeds_file_size) + startOffset + "/" + fileLength);
         }
         int payloadSize = gattClient.getRecommendedUploadPayloadSize();
         int ackWindow = Math.max(1, UPLOAD_ACK_EVERY);
@@ -956,7 +972,7 @@ public class OtaByCaseService extends Service {
             if (startOffset > 0) {
                 long skipped = inputStream.skip(startOffset);
                 if (skipped != startOffset) {
-                    throw new IOException("Failed to skip to offset " + startOffset + " (skipped " + skipped + ")");
+                    throw new IOException(getString(R.string.ota_failed_to_skip_offset) + startOffset + " (实际跳过: " + skipped + ")");
                 }
             }
             byte[] payloadBuffer = new byte[payloadSize];
@@ -967,18 +983,18 @@ public class OtaByCaseService extends Service {
             while ((read = inputStream.read(payloadBuffer)) != -1) {
                 if (uploadStopFlag.get()) {
                     store.appendLog("Upload stop flag set; breaking send loop at offset=" + offset);
-                    throw new InterruptedException("Stopped");
+                    throw new InterruptedException(getString(R.string.ota_stopped));
                 }
                 while (uploadPausedFlag.get() && !uploadStopFlag.get()) {
                     store.updateUploadRuntimeState(true, true, offset, seq, "paused");
                     Thread.sleep(100);
                     if (uploadStopFlag.get()) {
-                        throw new InterruptedException("Stopped");
+                        throw new InterruptedException(getString(R.string.ota_stopped));
                     }
                 }
                 byte[] packet = buildPacket(payloadBuffer, read, offset, seq);
                 if (!gattClient.writeData(packet, WRITE_TIMEOUT_MS)) {
-                    throw new IOException("Write upload packet failed at seq=" + seq + " offset=" + offset);
+                    throw new IOException(getString(R.string.ota_write_upload_packet_failed) + "seq=" + seq + " offset=" + offset);
                 }
                 int crcDisplay = packetCrcTrailer(packet);
                 batchLogs.add(String.format(Locale.US,
@@ -1054,7 +1070,7 @@ public class OtaByCaseService extends Service {
             );
             String state = zipPrepare.optString("state");
             if ("failed".equals(state)) {
-                throw new IOException("zip prepare failed: " + zipPrepare.optString("error"));
+                throw new IOException(getString(R.string.ota_zip_prepare_failed) + zipPrepare.optString("error"));
             }
             if ("done".equals(state)) {
                 CaseOtaStore.getInstance().updateZipPrepareState(state, "ZIP prepared");
@@ -1063,7 +1079,7 @@ public class OtaByCaseService extends Service {
             CaseOtaStore.getInstance().updateZipPrepareState(state, "等待眼镜盒验证升级包...");
             CaseOtaStore.getInstance().appendLog("ZIP prepare intermediate state: " + state);
         }
-        throw new IOException("zip prepare timeout");
+        throw new IOException(getString(R.string.ota_zip_prepare_timeout));
     }
 
     // =========================================================================
@@ -1088,7 +1104,6 @@ public class OtaByCaseService extends Service {
         command.put("cmd", "ota");
         command.put("action", "enter");
         command.put("leg", leg);
-        CaseOtaStore.getInstance().appendTxLog(command.toString());
         sendCommandAndAwait(command, event -> "ota".equals(event.optString("cmd"))
                 && event.optBoolean("success")
                 && "enter".equals(event.optString("action"))
@@ -1119,7 +1134,7 @@ public class OtaByCaseService extends Service {
                 && !event.optBoolean("right_in_ota", false), OTA_TIMEOUT_MS, "leg ota");
         String otaState = terminal.optString("ota_state");
         if (!"complete".equals(otaState)) {
-            throw new IOException("OTA terminal state: " + otaState);
+            throw new IOException(getString(R.string.ota_terminal_state) + otaState);
         }
     }
 
@@ -1138,8 +1153,9 @@ public class OtaByCaseService extends Service {
         CaseOtaStore store = CaseOtaStore.getInstance();
         if (!stopRequested.get()) {}
         CaseBleGattClient gattClient = requireGattClient();
+        store.appendTxLog(command.toString());
         if (!gattClient.writeCommand(command.toString(), WRITE_TIMEOUT_MS)) {
-            throw new IOException("Failed to write " + operation);
+            throw new IOException(getString(R.string.ota_failed_to_write) + operation);
         }
         return waitForEvent(matcher, timeoutMs, operation);
     }
@@ -1148,20 +1164,20 @@ public class OtaByCaseService extends Service {
     private JSONObject waitForEvent(@NonNull EventMatcher matcher, long timeoutMs, @NonNull String operation) throws Exception {
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
-            if (stopRequested.get()) throw new InterruptedException("Stopped");
+            if (stopRequested.get()) throw new InterruptedException(getString(R.string.ota_stopped));
             if (uploadStopFlag.get() && isUploadOperation(operation)) {
-                throw new InterruptedException("Upload stopped");
+                throw new InterruptedException(getString(R.string.ota_upload_stopped));
             }
             if (!pendingError.isEmpty()) throw new IOException(pendingError);
             long remainMs = Math.max(100L, deadline - System.currentTimeMillis());
             JSONObject event = eventQueue.poll(Math.min(remainMs, 1000L), TimeUnit.MILLISECONDS);
             if (event == null) continue;
-            if (event.has("_disconnect")) throw new IOException(event.optString("_disconnect", "Disconnected"));
-            if (event.has("_error")) throw new IOException(event.optString("_error", "BLE error"));
+            if (event.has("_disconnect")) throw new IOException(event.optString("_disconnect", getString(R.string.ota_disconnected)));
+            if (event.has("_error")) throw new IOException(event.optString("_error", getString(R.string.ota_ble_error)));
             if (isFailureEvent(event)) throw new IOException(extractErrorMessage(event));
             if (matcher.matches(event)) return event;
         }
-        throw new IOException(operation + " timeout");
+        throw new IOException(operation + getString(R.string.ota_operation_timeout));
     }
 
     private boolean isFailureEvent(@NonNull JSONObject event) {
@@ -1236,7 +1252,7 @@ public class OtaByCaseService extends Service {
                     otaState, leg, progress, leftInOta, rightInOta));
             store.updateLegOtaProgress(otaState, leg, progress, leftInOta, rightInOta);
             if ("failed".equals(otaState) || "aborted".equals(otaState)) {
-                store.setError("OTA terminal state: " + otaState);
+                store.setError(getString(R.string.ota_terminal_state)+ otaState);
             }
             return;
         }
@@ -1415,7 +1431,7 @@ public class OtaByCaseService extends Service {
     private CaseBleGattClient requireGattClient() throws IOException {
         CaseBleGattClient gattClient = caseBleGattClient;
         if (gattClient == null || !gattClient.isReady()) {
-            throw new IOException("BLE GATT client not ready (not connected? click Connect first)");
+            throw new IOException(getString(R.string.ota_ble_gatt_client_not_ready));
         }
         return gattClient;
     }
@@ -1424,7 +1440,7 @@ public class OtaByCaseService extends Service {
     private File copyAssetToWorkingFile(@NonNull String assetName) throws IOException {
         File workDir = new File(getFilesDir(), "case_ota");
         if (!workDir.exists() && !workDir.mkdirs()) {
-            throw new IOException("Failed to create ota work dir");
+            throw new IOException(getString(R.string.ota_failed_to_create_work_dir));
         }
         File targetFile = new File(workDir, assetName);
         try (InputStream inputStream = getAssets().open(assetName);
@@ -1457,7 +1473,7 @@ public class OtaByCaseService extends Service {
         if (firmwarePath != null && !firmwarePath.isEmpty()) {
             File file = new File(firmwarePath);
             if (!file.exists() || !file.isFile() || !file.canRead()) {
-                throw new IOException("Firmware file unavailable: " + firmwarePath);
+                throw new IOException(getString(R.string.ota_firmware_file_unavailable) + firmwarePath);
             }
             return file;
         }

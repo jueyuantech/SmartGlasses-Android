@@ -33,12 +33,15 @@ import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
 import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.glasses.util.Utils;
+import com.jueyuantech.venussdk.VNConstant;
+import com.jueyuantech.venussdk.cb.VNCommonCallBack;
 
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 public class MinutesActivity extends AppCompatActivity implements View.OnClickListener {
@@ -63,14 +66,86 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
     private ProgressDialog startingProgressDialog;
 
     private final MinutesStore.Listener storeListener = snapshot -> runOnUiThread(() -> {
+        MinutesSnapshot previous = currentSnapshot;
         currentSnapshot = snapshot;
-        reloadRecords();
+        boolean tickOnly = isTickOnlyUpdate(previous, snapshot);
+        if (tickOnly) {
+            updateActiveRecordingItemDuration();
+        } else {
+            reloadRecords();
+        }
         updateRecordButton();
         if (snapshot.getErrorMessage() != null && !snapshot.getErrorMessage().isEmpty()) {
             ToastUtil.toast(this, snapshot.getErrorMessage());
         }
         handlePendingAutoNavigate(snapshot);
     });
+
+    private static boolean isTickOnlyUpdate(@NonNull MinutesSnapshot previous, @NonNull MinutesSnapshot incoming) {
+        return previous.getState() == incoming.getState()
+                && previous.getActiveRecordId() == incoming.getActiveRecordId()
+                && Objects.equals(previous.getErrorMessage(), incoming.getErrorMessage())
+                && previous.getElapsedSeconds() != incoming.getElapsedSeconds();
+    }
+
+    private void updateActiveRecordingItemDuration() {
+        if (recordLv == null || adapter == null) {
+            return;
+        }
+        long activeId = currentSnapshot.getActiveRecordId();
+        if (activeId <= 0L) {
+            return;
+        }
+        int childCount = recordLv.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            View child = recordLv.getChildAt(i);
+            if (child == null) {
+                continue;
+            }
+            Object tag = child.getTag();
+            if (!(tag instanceof ViewHolder)) {
+                continue;
+            }
+            int position = recordLv.getPositionForView(child);
+            if (position < 0 || position >= records.size()) {
+                continue;
+            }
+            MinutesRecord item = records.get(position);
+            if (item == null || item.getId() != activeId) {
+                continue;
+            }
+            ViewHolder holder = (ViewHolder) tag;
+            if (holder.durationTv == null) {
+                continue;
+            }
+            boolean activeRecord = !currentSnapshot.isIdle();
+            if (activeRecord && currentSnapshot.isRecording()) {
+                holder.durationTv.setText(getString(
+                        R.string.minutes_status_recording_with_time,
+                        formatTickSeconds(currentSnapshot.getElapsedSeconds())
+                ));
+            } else {
+                holder.durationTv.setText(getString(R.string.minutes_status_recording));
+            }
+            holder.durationTv.setTextColor(ContextCompat.getColor(
+                    this,
+                    activeRecord ? R.color.venus_green : android.R.color.darker_gray
+            ));
+            break;
+        }
+    }
+
+    @NonNull
+    private static String formatTickSeconds(int totalSeconds) {
+        int safe = Math.max(0, totalSeconds);
+        int hours = safe / 3600;
+        int minutes = (safe % 3600) / 60;
+        int seconds = safe % 60;
+        if (hours > 0) {
+            return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds);
+        }
+        return String.format(Locale.US, "%02d:%02d", minutes, seconds);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -244,7 +319,47 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
             return;
         }
         markPendingAutoNavigate();
-        startService(MinutesService.createStartIntent(this));
+        startSceneEntry();
+    }
+
+    private void startSceneEntry() {
+        if (!DeviceManager.getInstance().isDeviceConnected()) {
+            clearPendingAutoNavigate();
+            ToastUtil.toast(this, R.string.tips_no_device_connected);
+            return;
+        }
+        if (!UserPromptHelper.ensureNetworkAvailable(this, "minutes.startSceneEntry")) {
+            clearPendingAutoNavigate();
+            return;
+        }
+        if (!isRecordPermissionGranted()) {
+            clearPendingAutoNavigate();
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_REQUEST_CODE_RECORD);
+            return;
+        }
+        DeviceManager.getInstance().requestSetView(MinutesConstants.REMOTE_VIEW_ID, new VNCommonCallBack<Void>() {
+            @Override
+            public void onDelivered() {
+            }
+
+            @Override
+            public void onSuccess(Void unused) {
+                runOnUiThread(() -> startService(MinutesService.createStartIntent(MinutesActivity.this)));
+            }
+
+            @Override
+            public void onError(int code, String msg) {
+                runOnUiThread(() -> {
+                    clearPendingAutoNavigate();
+                    UserPromptHelper.showSetViewFailure(MinutesActivity.this, "minutes.setView", code, msg);
+                });
+            }
+        });
+    }
+
+    private void clearPendingAutoNavigate() {
+        pendingAutoNavigateToDetail = false;
+        dismissStartingProgressDialog();
     }
 
     private void showSwitchViewDialog(int blockingViewId) {
@@ -260,15 +375,14 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
                     RemoteViewCoordinator.stopViewAndGoHome(
                             this,
                             blockingViewId,
-                            () -> startService(MinutesService.createStartIntent(this)),
-                            msg -> runOnUiThread(() -> {
-                                dismissStartingProgressDialog();
-                                pendingAutoNavigateToDetail = false;
-                                ToastUtil.toast(
-                                        this,
-                                        msg == null || msg.isEmpty()
-                                                ? getString(R.string.tips_remote_view_switch_failed)
-                                                : msg
+                            this::startSceneEntry,
+                            (code, msg) -> runOnUiThread(() -> {
+                                clearPendingAutoNavigate();
+                                UserPromptHelper.showSetViewFailure(
+                                        MinutesActivity.this,
+                                        "minutes.setView",
+                                        code,
+                                        msg
                                 );
                             })
                     );
@@ -575,9 +689,16 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
             holder.summaryTv.setText(summarizeText(item.getTranscribeText()));
             holder.summaryTv.setVisibility(holder.summaryTv.getText().length() == 0 ? View.GONE : View.VISIBLE);
             holder.timeTv.setText(Utils.getTimeStr(item.getStartTime()));
-            holder.durationTv.setText(activeRecord
-                    ? context.getString(R.string.minutes_status_recording)
-                    : formatDuration(item.getDuration()));
+            if (activeRecord && currentSnapshot.isRecording()) {
+                holder.durationTv.setText(context.getString(
+                        R.string.minutes_status_recording_with_time,
+                        formatTickSeconds(currentSnapshot.getElapsedSeconds())
+                ));
+            } else if (activeRecord) {
+                holder.durationTv.setText(context.getString(R.string.minutes_status_recording));
+            } else {
+                holder.durationTv.setText(formatDuration(item.getDuration()));
+            }
             holder.durationTv.setTextColor(ContextCompat.getColor(
                     context,
                     activeRecord ? R.color.venus_green : android.R.color.darker_gray

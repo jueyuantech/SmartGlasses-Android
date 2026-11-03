@@ -26,6 +26,7 @@ public class FeedbackActivity extends AppCompatActivity implements View.OnClickL
     private EditText mContentEt;
     private TextView mContentCountTv;
     private Button mCommitBtn;
+    private EditText mContactEt;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -45,6 +46,7 @@ public class FeedbackActivity extends AppCompatActivity implements View.OnClickL
         mContentCountTv = findViewById(R.id.tv_content_count);
         mCommitBtn = findViewById(R.id.btn_commit);
         mCommitBtn.setOnClickListener(this);
+        mContactEt = findViewById(R.id.et_contact);
 
         mContentEt.setFilters(new InputFilter[]{new InputFilter.LengthFilter(MAX_FEEDBACK_CONTENT_LENGTH)});
         mContentEt.addTextChangedListener(new TextWatcher() {
@@ -79,9 +81,14 @@ public class FeedbackActivity extends AppCompatActivity implements View.OnClickL
     }
 
     private void commit() {
-        String rawContent = mContentEt.getEditableText().toString();
-        if (TextUtils.isEmpty(rawContent == null ? null : rawContent.trim())) {
+        String rawContent = mContentEt.getEditableText() == null ? "" : mContentEt.getEditableText().toString();
+        if (TextUtils.isEmpty(rawContent.trim())) {
             ToastUtil.toast(FeedbackActivity.this, getString(R.string.feedback_content_empty));
+            return;
+        }
+        String contact = mContactEt.getEditableText() == null ? "" : mContactEt.getEditableText().toString().trim();
+        if (TextUtils.isEmpty(contact)) {
+            ToastUtil.toast(FeedbackActivity.this, getString(R.string.feedback_contact_empty));
             return;
         }
         if (!UserPromptHelper.ensureNetworkAvailable(this, "feedback.commit")) {

@@ -43,7 +43,7 @@
             android:paddingEnd="15dp"
             android:paddingBottom="10dp"
             android:text="hello"
-            android:textColor="#191919"
+            android:textColor="@color/title_color_dark"
             android:textIsSelectable="true"
             android:textSize="15sp" />
     </RelativeLayout>

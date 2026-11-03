@@ -2,6 +2,9 @@ package com.jueyuantech.glasses.scene.assistant;
 
 import static com.jueyuantech.glasses.common.Constants.ASSISTANT_TTS_DEFAULT;
 import static com.jueyuantech.glasses.common.Constants.ASSISTANT_TTS_ENABLED;
+import static com.jueyuantech.glasses.common.Constants.ASSISTANT_CONTINUOUS_DIALOG_DEFAULT;
+import static com.jueyuantech.glasses.common.Constants.ASSISTANT_CONTINUOUS_DIALOG_ENABLED;
+import static com.jueyuantech.glasses.common.Constants.MMKV_ASSISTANT_CONTINUOUS_DIALOG_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_ASSISTANT_TTS_KEY;
 
 import android.app.Dialog;
@@ -30,6 +33,8 @@ public class AssistantSettingsFragment extends BottomSheetDialogFragment impleme
 
     private ImageView mCloseBtn;
     private TextView mTitleTv;
+    private View mContinuousDialogRow;
+    private SwitchCompat mContinuousDialogSwitch;
     private View mTtsRow;
     private SwitchCompat mTtsSwitch;
 
@@ -97,19 +102,38 @@ public class AssistantSettingsFragment extends BottomSheetDialogFragment impleme
         mTitleTv = rootView.findViewById(R.id.tv_settings_title);
         mTitleTv.setText(R.string.title_assistant_settings);
 
+        mContinuousDialogRow = rootView.findViewById(R.id.row_assistant_continuous_dialog);
+        mContinuousDialogSwitch = mContinuousDialogRow.findViewById(R.id.switch_value);
+        bindRow(
+                mContinuousDialogRow,
+                R.string.title_assistant_settings_continuous_dialog,
+                R.string.summary_assistant_settings_continuous_dialog,
+                mContinuousDialogSwitch
+        );
+
         mTtsRow = rootView.findViewById(R.id.row_assistant_tts);
         mTtsSwitch = mTtsRow.findViewById(R.id.switch_value);
-
-        TextView titleView = mTtsRow.findViewById(R.id.tv_title);
-        TextView summaryView = mTtsRow.findViewById(R.id.tv_summary);
-        titleView.setText(R.string.title_assistant_settings_tts);
-        summaryView.setText(R.string.summary_assistant_settings_tts);
-
-        mTtsRow.setOnClickListener(v -> mTtsSwitch.toggle());
+        bindRow(
+                mTtsRow,
+                R.string.title_assistant_settings_tts,
+                R.string.summary_assistant_settings_tts,
+                mTtsSwitch
+        );
     }
 
     private void bindSettings() {
+        boolean continuousDialogEnabled = readContinuousDialogEnabled();
         boolean enabled = readTtsEnabled();
+
+        mContinuousDialogSwitch.setOnCheckedChangeListener(null);
+        mContinuousDialogSwitch.setChecked(continuousDialogEnabled);
+        mContinuousDialogSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            int value = isChecked ? ASSISTANT_CONTINUOUS_DIALOG_ENABLED : ASSISTANT_CONTINUOUS_DIALOG_DEFAULT;
+            MmkvUtil.encode(MMKV_ASSISTANT_CONTINUOUS_DIALOG_KEY, value);
+            bindSettings();
+            notifySettingsChanged();
+        });
+
         mTtsSwitch.setOnCheckedChangeListener(null);
         mTtsSwitch.setChecked(enabled);
         mTtsSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
@@ -117,6 +141,19 @@ public class AssistantSettingsFragment extends BottomSheetDialogFragment impleme
             MmkvUtil.encode(MMKV_ASSISTANT_TTS_KEY, value);
             notifySettingsChanged();
         });
+    }
+
+    private void bindRow(@NonNull View row, int titleRes, int summaryRes, @NonNull SwitchCompat switchCompat) {
+        TextView titleView = row.findViewById(R.id.tv_title);
+        TextView summaryView = row.findViewById(R.id.tv_summary);
+        titleView.setText(titleRes);
+        summaryView.setText(summaryRes);
+        row.setOnClickListener(v -> switchCompat.toggle());
+    }
+
+    private boolean readContinuousDialogEnabled() {
+        int value = (int) MmkvUtil.decode(MMKV_ASSISTANT_CONTINUOUS_DIALOG_KEY, ASSISTANT_CONTINUOUS_DIALOG_DEFAULT);
+        return value == ASSISTANT_CONTINUOUS_DIALOG_ENABLED;
     }
 
     private boolean readTtsEnabled() {

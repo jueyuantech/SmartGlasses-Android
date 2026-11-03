@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_dialog_func_config"
+    android:orientation="vertical"
+    tools:context=".scene.sttcore.SttSettingsFragment">
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <ImageView
+            android:id="@+id/iv_close"
+            android:layout_width="@dimen/iv_close_width"
+            android:layout_height="@dimen/iv_close_height"
+            android:layout_alignParentEnd="true"
+            android:layout_marginHorizontal="15dp"
+            android:layout_marginVertical="15dp"
+            android:paddingHorizontal="@dimen/iv_close_padding_horizontal"
+            android:paddingVertical="@dimen/iv_close_padding_vertical"
+            android:scaleType="fitXY"
+            android:src="@drawable/baseline_close_24" />
+    </RelativeLayout>
+
+    <TextView
+        android:id="@+id/tv_settings_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:paddingHorizontal="24dp"
+        android:text="@string/title_translate_settings"
+        android:textAppearance="@style/TextAppearance.AppCompat.Large"
+        android:textStyle="bold" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="20dp"
+        android:layout_marginBottom="24dp"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <include
+                android:id="@+id/row_stt_engine"
+                layout="@layout/item_translate_setting_dropdown" />
+
+            <include
+                android:id="@+id/row_text_mode"
+                layout="@layout/item_translate_setting_dropdown" />
+
+            <include
+                android:id="@+id/row_trans_show_mode"
+                layout="@layout/item_translate_setting_dropdown" />
+
+            <include
+                android:id="@+id/row_capture_source"
+                layout="@layout/item_translate_setting_dropdown" />
+
+            <include
+                android:id="@+id/row_mic_directional"
+                layout="@layout/item_translate_setting_dropdown" />
+
+            <include
+                android:id="@+id/row_glasses_font_size"
+                layout="@layout/item_translate_setting_dropdown" />
+
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

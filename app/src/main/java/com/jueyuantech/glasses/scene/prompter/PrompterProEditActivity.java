@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.jueyuantech.glasses.R;
+import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.util.ToastUtil;
 
 import java.io.File;
@@ -90,7 +91,7 @@ public class PrompterProEditActivity extends AppCompatActivity implements View.O
             return;
         }
 
-        new AlertDialog.Builder(this)
+        AlertDialog alertDialog = new AlertDialog.Builder(this)
                 .setMessage(getString(R.string.prompter_keep_editing_message))
                 .setNegativeButton(getString(R.string.btn_cancel), new DialogInterface.OnClickListener() {
                     @Override
@@ -114,7 +115,9 @@ public class PrompterProEditActivity extends AppCompatActivity implements View.O
                         finish();
                     }
                 })
-                .show();
+                .create();
+        alertDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private void loadEditingFile() {

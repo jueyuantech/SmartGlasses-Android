@@ -21,7 +21,7 @@ import java.util.Locale;
 public final class PrompterProUtils {
     private static final boolean SHOW_REMOTE_ONLY_FILES = false;
     private static final long IMPORT_FILE_SIZE_LIMIT_BYTES = 30L * 1024L;
-    private static final long[] AUTO_PAGE_INTERVALS_MS = new long[]{20000L, 25000L, 30000L, 35000L, 40000L};
+    private static final int[] AUTO_CHARS_PER_MINUTE = new int[]{150, 200, 250, 300, 400};//匀速提词速度档：字/分钟。
     private static final String FALLBACK_CHARSET_NAME = "GB18030";
 
     private PrompterProUtils() {
@@ -30,6 +30,22 @@ public final class PrompterProUtils {
     private static final String MMKV_KEY_FONT_LEVEL = "prompterProFontLevel";
     private static final String MMKV_KEY_MODE = "prompterProMode";
     private static final String MMKV_KEY_AUTO_PAGE_SPEED_LEVEL = "prompterProAutoPageSpeedLevel";
+    private static final String MMKV_KEY_FOLLOW_HIGHLIGHT_LINES = "prompterProFollowHighlightLines";
+    private static final String MMKV_KEY_FOLLOW_HIGHLIGHT_POSITION = "prompterProFollowHighlightPosition";
+    private static final String MMKV_KEY_FOLLOW_BACK_WINDOW_LEVEL = "prompterProFollowBackWindowLevel";
+    private static final String MMKV_KEY_FOLLOW_FWD_WINDOW_LEVEL = "prompterProFollowFwdWindowLevel";
+
+    public static final int FOLLOW_POSITION_TOP = 0;
+    public static final int FOLLOW_POSITION_CENTER = 1;
+    public static final int FOLLOW_POSITION_BOTTOM = 2;
+
+    static final int[] FOLLOW_BACK_WINDOW_VALUES = new int[]{0, 50, 100};
+    static final int[] FOLLOW_FWD_WINDOW_VALUES = new int[]{50, 100, 150, 200, 250};
+    static final int FOLLOW_BACK_WINDOW_DEFAULT_LEVEL = 2;
+    static final int FOLLOW_FWD_WINDOW_DEFAULT_LEVEL = 4;
+
+    public static final int FONT_LEVEL_MIN = 0;
+    public static final int FONT_LEVEL_MAX = 4;
 
     public static int clampInt(int v, int min, int max) {
         if (v < min) return min;
@@ -42,11 +58,11 @@ public final class PrompterProUtils {
             MmkvUtil.encode(MMKV_KEY_FONT_LEVEL, 1);
             return 1;
         }
-        return clampInt(MmkvUtil.decodeInt(MMKV_KEY_FONT_LEVEL), 0, 2);
+        return clampInt(MmkvUtil.decodeInt(MMKV_KEY_FONT_LEVEL), FONT_LEVEL_MIN, FONT_LEVEL_MAX);
     }
 
     public static void setFontLevel(int level) {
-        MmkvUtil.encode(MMKV_KEY_FONT_LEVEL, clampInt(level, 0, 2));
+        MmkvUtil.encode(MMKV_KEY_FONT_LEVEL, clampInt(level, FONT_LEVEL_MIN, FONT_LEVEL_MAX));
     }
 
     public static int getMode() {
@@ -74,11 +90,11 @@ public final class PrompterProUtils {
     }
 
     public static int getAutoPageSpeedLevelCount() {
-        return AUTO_PAGE_INTERVALS_MS.length;
+        return AUTO_CHARS_PER_MINUTE.length;
     }
 
     public static int getAutoPageSpeedLevel() {
-        int maxLevel = Math.max(0, AUTO_PAGE_INTERVALS_MS.length - 1);
+        int maxLevel = Math.max(0, AUTO_CHARS_PER_MINUTE.length - 1);
         if (!MmkvUtil.hasKey(MMKV_KEY_AUTO_PAGE_SPEED_LEVEL)) {
             int defaultLevel = maxLevel >= 2 ? 2 : maxLevel;
             MmkvUtil.encode(MMKV_KEY_AUTO_PAGE_SPEED_LEVEL, defaultLevel);
@@ -89,20 +105,98 @@ public final class PrompterProUtils {
 
     public static void setAutoPageSpeedLevel(int level) {
         MmkvUtil.encode(MMKV_KEY_AUTO_PAGE_SPEED_LEVEL,
-                clampInt(level, 0, Math.max(0, AUTO_PAGE_INTERVALS_MS.length - 1)));
+                clampInt(level, 0, Math.max(0, AUTO_CHARS_PER_MINUTE.length - 1)));
     }
 
-    public static long getAutoPageIntervalMs() {
-        return getAutoPageIntervalMsForLevel(getAutoPageSpeedLevel());
+    public static int getAutoCharsPerMinute() {
+        return getAutoCharsPerMinuteForLevel(getAutoPageSpeedLevel());
     }
 
-    public static long getAutoPageIntervalMsForLevel(int level) {
-        int safeLevel = clampInt(level, 0, Math.max(0, AUTO_PAGE_INTERVALS_MS.length - 1));
-        return AUTO_PAGE_INTERVALS_MS[safeLevel];
+    public static int getAutoCharsPerMinuteForLevel(int level) {
+        int safeLevel = clampInt(level, 0, Math.max(0, AUTO_CHARS_PER_MINUTE.length - 1));
+        return AUTO_CHARS_PER_MINUTE[safeLevel];
     }
 
-    public static String getAutoPageIntervalLabel(int level) {
-        return (getAutoPageIntervalMsForLevel(level) / 1000L) + "s";
+    public static int getFollowHighlightLines() {
+        if (!MmkvUtil.hasKey(MMKV_KEY_FOLLOW_HIGHLIGHT_LINES)) {
+            MmkvUtil.encode(MMKV_KEY_FOLLOW_HIGHLIGHT_LINES, 3);
+            return 3;
+        }
+        return clampInt(MmkvUtil.decodeInt(MMKV_KEY_FOLLOW_HIGHLIGHT_LINES), 2, 4);
+    }
+
+    public static void setFollowHighlightLines(int lines) {
+        MmkvUtil.encode(MMKV_KEY_FOLLOW_HIGHLIGHT_LINES, clampInt(lines, 2, 4));
+    }
+
+    public static int getFollowHighlightPosition() {
+        if (!MmkvUtil.hasKey(MMKV_KEY_FOLLOW_HIGHLIGHT_POSITION)) {
+            MmkvUtil.encode(MMKV_KEY_FOLLOW_HIGHLIGHT_POSITION, FOLLOW_POSITION_CENTER);
+            return FOLLOW_POSITION_CENTER;
+        }
+        return clampInt(MmkvUtil.decodeInt(MMKV_KEY_FOLLOW_HIGHLIGHT_POSITION), FOLLOW_POSITION_TOP, FOLLOW_POSITION_BOTTOM);
+    }
+
+    public static void setFollowHighlightPosition(int position) {
+        MmkvUtil.encode(MMKV_KEY_FOLLOW_HIGHLIGHT_POSITION, clampInt(position, FOLLOW_POSITION_TOP, FOLLOW_POSITION_BOTTOM));
+    }
+
+    public static int getFollowBackWindowLevelCount() {
+        return FOLLOW_BACK_WINDOW_VALUES.length;
+    }
+
+    public static int getFollowBackWindowLevel() {
+        int maxLevel = Math.max(0, FOLLOW_BACK_WINDOW_VALUES.length - 1);
+        if (!MmkvUtil.hasKey(MMKV_KEY_FOLLOW_BACK_WINDOW_LEVEL)) {
+            int defaultLevel = clampInt(FOLLOW_BACK_WINDOW_DEFAULT_LEVEL, 0, maxLevel);
+            MmkvUtil.encode(MMKV_KEY_FOLLOW_BACK_WINDOW_LEVEL, defaultLevel);
+            return defaultLevel;
+        }
+        return clampInt(MmkvUtil.decodeInt(MMKV_KEY_FOLLOW_BACK_WINDOW_LEVEL), 0, maxLevel);
+    }
+
+    public static void setFollowBackWindowLevel(int level) {
+        int maxLevel = Math.max(0, FOLLOW_BACK_WINDOW_VALUES.length - 1);
+        MmkvUtil.encode(MMKV_KEY_FOLLOW_BACK_WINDOW_LEVEL, clampInt(level, 0, maxLevel));
+    }
+
+    public static int getFollowBackWindowValue() {
+        int level = getFollowBackWindowLevel();
+        return FOLLOW_BACK_WINDOW_VALUES[level];
+    }
+
+    public static String getFollowBackWindowLabel(int level) {
+        int safeLevel = clampInt(level, 0, Math.max(0, FOLLOW_BACK_WINDOW_VALUES.length - 1));
+        return FOLLOW_BACK_WINDOW_VALUES[safeLevel] + "";
+    }
+
+    public static int getFollowFwdWindowLevelCount() {
+        return FOLLOW_FWD_WINDOW_VALUES.length;
+    }
+
+    public static int getFollowFwdWindowLevel() {
+        int maxLevel = Math.max(0, FOLLOW_FWD_WINDOW_VALUES.length - 1);
+        if (!MmkvUtil.hasKey(MMKV_KEY_FOLLOW_FWD_WINDOW_LEVEL)) {
+            int defaultLevel = clampInt(FOLLOW_FWD_WINDOW_DEFAULT_LEVEL, 0, maxLevel);
+            MmkvUtil.encode(MMKV_KEY_FOLLOW_FWD_WINDOW_LEVEL, defaultLevel);
+            return defaultLevel;
+        }
+        return clampInt(MmkvUtil.decodeInt(MMKV_KEY_FOLLOW_FWD_WINDOW_LEVEL), 0, maxLevel);
+    }
+
+    public static void setFollowFwdWindowLevel(int level) {
+        int maxLevel = Math.max(0, FOLLOW_FWD_WINDOW_VALUES.length - 1);
+        MmkvUtil.encode(MMKV_KEY_FOLLOW_FWD_WINDOW_LEVEL, clampInt(level, 0, maxLevel));
+    }
+
+    public static int getFollowFwdWindowValue() {
+        int level = getFollowFwdWindowLevel();
+        return FOLLOW_FWD_WINDOW_VALUES[level];
+    }
+
+    public static String getFollowFwdWindowLabel(int level) {
+        int safeLevel = clampInt(level, 0, Math.max(0, FOLLOW_FWD_WINDOW_VALUES.length - 1));
+        return FOLLOW_FWD_WINDOW_VALUES[safeLevel] + "";
     }
 
     public static String safeTrim(String s) {

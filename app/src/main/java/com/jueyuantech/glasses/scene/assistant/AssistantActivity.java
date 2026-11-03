@@ -2,14 +2,22 @@ package com.jueyuantech.glasses.scene.assistant;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
@@ -18,10 +26,10 @@ import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.VenusAppBaseActivity;
 import com.jueyuantech.glasses.adapter.ChatAdapter;
 import com.jueyuantech.glasses.bean.ChatMessageBean;
+import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.util.LogUtil;
-import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.venussdk.VNConstant;
 import com.jueyuantech.venussdk.cb.VNCommonCallBack;
 
@@ -29,24 +37,37 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class AssistantActivity extends VenusAppBaseActivity implements View.OnClickListener {
+    public static final int INPUT_MODE_VOICE = Constants.ASSISTANT_INPUT_MODE_VOICE;
+    public static final int INPUT_MODE_TEXT = Constants.ASSISTANT_INPUT_MODE_TEXT;
+    private static final long TRANSIENT_GREETING_STABLE_ID = Long.MIN_VALUE + 1L;
+
     private final List<ChatMessageBean> messageBeen = new ArrayList<>();
     private ChatAdapter chatAdapter;
     private RecyclerView chatRecyclerView;
-    private View recordButton;
-    private View recordContainer;
     private View waveLav;
+    private View preparingProgressView;
+
     private ImageView backView;
     private ImageView actionView;
     private TextView titleView;
     private TextView stageView;
+
+    private ImageView toggleInputModeView;
+    private FrameLayout voiceInputContainer;
+    private LinearLayout textInputContainer;
+
+    private FrameLayout recordContainer;
+    private TextView voiceButtonTextView;
+
+    private EditText inputEditText;
+    private FrameLayout sendCardView;
+    private TextView sendTextView;
+
     private boolean fullScreenExitRequestedByApp = false;
 
     private final AssistantSceneStore.UpdateListener sceneUpdateListener = new AssistantSceneStore.UpdateListener() {
         @Override
         public void onSceneUpdate(@NonNull AssistantSceneUpdate update) {
-            LogUtil.i("assistant activity onSceneUpdate"
-                    + " type=" + update.getType()
-                    + " messageCount=" + AssistantSceneStore.getInstance().getSnapshot().getMessages().size());
             runOnUiThread(() -> renderSnapshot(AssistantSceneStore.getInstance().getSnapshot()));
         }
     };
@@ -54,12 +75,22 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
     private final AssistantController.UiListener uiListener = new AssistantController.UiListener() {
         @Override
         public void onUiStateChanged(@NonNull AssistantController.UiState state) {
-            LogUtil.i("assistant activity onUiStateChanged"
-                    + " stage=" + quote(state.stageText)
-                    + " question=" + quote(state.questionText)
-                    + " answer=" + quote(state.answerText)
-                    + " showWave=" + state.showWave);
             runOnUiThread(() -> applyUiState(state));
+        }
+    };
+
+    private final TextWatcher inputTextWatcher = new TextWatcher() {
+        @Override
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        }
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {
+            updateSendButtonState();
+        }
+
+        @Override
+        public void afterTextChanged(Editable s) {
         }
     };
 
@@ -67,11 +98,12 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         LogUtil.i("assistant activity onCreate");
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(R.layout.activity_assistant);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-            getWindow().setStatusBarColor(getColor(R.color.bg_main_gradient_start));
+            getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.bg_main_gradient_start));
         }
 
         backView = findViewById(R.id.iv_back);
@@ -91,54 +123,45 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
         chatRecyclerView.setLayoutManager(new LinearLayoutManager(this));
         chatRecyclerView.setAdapter(chatAdapter);
 
-        recordContainer = findViewById(R.id.mcv_record);
         waveLav = findViewById(R.id.lav_wave);
-        recordButton = findViewById(R.id.ib_record);
-        if (recordButton != null) {
-            recordButton.setOnTouchListener((v, event) -> {
-                switch (event.getAction()) {
-                    case MotionEvent.ACTION_DOWN:
-                        LogUtil.i("assistant activity record ACTION_DOWN");
-                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                        if (recordContainer != null) {
-                            recordContainer.setPressed(true);
-                        }
-                        AssistantController.getInstance().onRecordPressDown();
-                        v.setPressed(true);
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                        LogUtil.i("assistant activity record ACTION_UP");
-                        AssistantController.getInstance().onRecordPressUp();
-                        if (recordContainer != null) {
-                            recordContainer.setPressed(false);
-                        }
-                        v.setPressed(false);
-                        return true;
-                    case MotionEvent.ACTION_CANCEL:
-                        LogUtil.i("assistant activity record ACTION_CANCEL");
-                        AssistantController.getInstance().onRecordPressCancel();
-                        if (recordContainer != null) {
-                            recordContainer.setPressed(false);
-                        }
-                        v.setPressed(false);
-                        return true;
-                    default:
-                        return false;
-                }
-            });
+        preparingProgressView = findViewById(R.id.pb_preparing);
+
+        toggleInputModeView = findViewById(R.id.iv_toggle_input_mode);
+        toggleInputModeView.setOnClickListener(this);
+        voiceInputContainer = findViewById(R.id.fl_voice_input);
+        textInputContainer = findViewById(R.id.ll_text_input);
+
+        recordContainer = findViewById(R.id.mcv_record);
+        voiceButtonTextView = findViewById(R.id.tv_voice_button_text);
+        if (recordContainer != null) {
+            recordContainer.setOnTouchListener(this::handleRecordTouch);
         }
+
+        inputEditText = findViewById(R.id.et_input);
+        if (inputEditText != null) {
+            inputEditText.addTextChangedListener(inputTextWatcher);
+            inputEditText.setHorizontallyScrolling(false);
+        }
+        sendCardView = findViewById(R.id.mcv_send);
+        if (sendCardView != null) {
+            sendCardView.setOnClickListener(this);
+        }
+        sendTextView = findViewById(R.id.tv_send_text);
+
+        applyInputMode(false);
+        updateSendButtonState();
 
         renderSnapshot(AssistantSceneStore.getInstance().getSnapshot());
         applyUiState(AssistantController.getInstance().getUiState());
     }
 
+    private int getInputMode() {
+        return AssistantController.getInstance().getInputMode();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
-        LogUtil.i("assistant activity onResume"
-                + " snapshotMode=" + AssistantSceneStore.getInstance().getSnapshot().getPresentationMode()
-                + " fullScreenAiActive=" + AssistantSceneStore.getInstance().getSnapshot().isFullScreenAiActive()
-                + " messageCount=" + AssistantSceneStore.getInstance().getSnapshot().getMessages().size());
         AssistantSceneStore.getInstance().addUpdateListener(sceneUpdateListener);
         AssistantController.getInstance().addUiListener(uiListener);
         uiListener.onUiStateChanged(AssistantController.getInstance().getUiState());
@@ -147,10 +170,10 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
 
     @Override
     protected void onPause() {
-        LogUtil.i("assistant activity onPause");
         AssistantController.getInstance().onAssistantActivityForegroundChanged(false);
         AssistantController.getInstance().removeUiListener(uiListener);
         AssistantSceneStore.getInstance().removeUpdateListener(sceneUpdateListener);
+        hideSoftInput();
         super.onPause();
     }
 
@@ -163,6 +186,12 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
         } else if (id == R.id.iv_help) {
             LogUtil.i("assistant activity click settings");
             showSettingsDialog();
+        } else if (id == R.id.iv_toggle_input_mode) {
+            LogUtil.i("assistant activity click toggleInputMode");
+            onToggleInputModeClicked();
+        } else if (id == R.id.mcv_send) {
+            LogUtil.i("assistant activity click send");
+            onSendClicked();
         }
     }
 
@@ -182,8 +211,10 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
             @Override
             public void onError(int code, String msg) {
                 runOnUiThread(() -> {
-                    showSetViewFailure(msg);
-                    finish();
+                    if (UserPromptHelper.shouldHandleSetViewError()) {
+                        showSetViewFailure(code, msg);
+                        finish();
+                    }
                 });
             }
         });
@@ -208,7 +239,7 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
 
             @Override
             public void onError(int code, String msg) {
-                runOnUiThread(() -> showSetViewFailure(msg));
+                runOnUiThread(() -> showSetViewFailure(code, msg));
             }
         });
     }
@@ -240,22 +271,22 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
             public void onError(int code, String msg) {
                 runOnUiThread(() -> {
                     fullScreenExitRequestedByApp = false;
-                    showSetViewFailure(msg);
+                    showSetViewFailure(code, msg);
                 });
             }
         });
     }
 
-    private void showSetViewFailure(String msg) {
-        UserPromptHelper.showSetViewFailure(this, "assistant.activity.setView", -1, msg);
+    private void showSetViewFailure(int code, String msg) {
+        UserPromptHelper.showSetViewFailure(this, "assistant.activity.setView", code, msg);
     }
 
     private void renderSnapshot(@NonNull AssistantSceneSnapshot snapshot) {
-        LogUtil.i("assistant activity renderSnapshot"
-                + " fullScreenAiActive=" + snapshot.isFullScreenAiActive()
-                + " presentation=" + snapshot.getPresentationMode()
-                + " messageCount=" + snapshot.getMessages().size());
         messageBeen.clear();
+        ChatMessageBean transientGreeting = buildTransientGreetingMessage();
+        if (transientGreeting != null) {
+            messageBeen.add(transientGreeting);
+        }
         for (AssistantSceneMessage message : snapshot.getMessages()) {
             ChatMessageBean chatMessage = toChatMessage(message);
             if (chatMessage != null) {
@@ -269,28 +300,140 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
     }
 
     private void applyUiState(@NonNull AssistantController.UiState state) {
-        LogUtil.i("assistant activity applyUiState"
-                + " stage=" + quote(state.stageText)
-                + " showWave=" + state.showWave
-                + " recordContainer=" + (recordContainer == null ? "null" : "ok")
-                + " waveLav=" + (waveLav == null ? "null" : "ok"));
+        int mode = getInputMode();
+        boolean showPreparing = state.stage == AssistantController.AssistantStage.PREPARING
+                && mode == INPUT_MODE_VOICE;
+        String primaryButtonText = AssistantController.getInstance().getPrimaryActionButtonText(state);
+
+        String stageText;
+        if (mode == INPUT_MODE_TEXT) {
+            stageText = getString(R.string.assistant_hint_text_input);
+        } else {
+            stageText = state.stageText;
+        }
         if (stageView != null) {
-            stageView.setText(state.stageText);
+            stageView.setText(stageText);
         }
+
         if (waveLav != null) {
-            waveLav.setVisibility(state.showWave ? View.VISIBLE : View.GONE);
+            boolean visible = state.showWave && mode == INPUT_MODE_VOICE && !showPreparing;
+            waveLav.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
-        if (recordContainer != null) {
-            recordContainer.setVisibility(state.showWave ? View.GONE : View.VISIBLE);
+        if (preparingProgressView != null) {
+            preparingProgressView.setVisibility(showPreparing ? View.VISIBLE : View.GONE);
+        }
+
+        if (voiceButtonTextView != null) {
+            voiceButtonTextView.setText(primaryButtonText);
+        }
+
+        applyInputMode(false);
+
+        if (toggleInputModeView != null) {
+            boolean toggleEnabled = AssistantController.getInstance().shouldShowInputModeToggle()
+                    && !state.showWave
+                    && !showPreparing;
+            toggleInputModeView.setEnabled(toggleEnabled);
+            toggleInputModeView.setAlpha(toggleEnabled ? 1.0f : 0.4f);
         }
     }
 
-    @NonNull
-    private static String quote(String value) {
-        if (value == null) {
-            return "null";
+    private void onToggleInputModeClicked() {
+        if (!AssistantController.getInstance().shouldShowInputModeToggle()) {
+            return;
         }
-        return "\"" + value + "\"";
+        AssistantController.UiState state = AssistantController.getInstance().getUiState();
+        if (state.showWave) {
+            LogUtil.i("assistant toggleInputMode skipped: recording");
+            return;
+        }
+        int mode = getInputMode();
+        int newMode = (mode == INPUT_MODE_VOICE) ? INPUT_MODE_TEXT : INPUT_MODE_VOICE;
+        LogUtil.i("assistant toggleInputMode"
+                + " old=" + (mode == INPUT_MODE_TEXT ? "TEXT" : "VOICE")
+                + " new=" + (newMode == INPUT_MODE_TEXT ? "TEXT" : "VOICE"));
+        AssistantController.getInstance().setInputMode(newMode, true);
+        applyInputMode(true);
+        applyUiState(AssistantController.getInstance().getUiState());
+    }
+
+    private void applyInputMode(boolean animate) {
+        int mode = getInputMode();
+        if (voiceInputContainer != null) {
+            voiceInputContainer.setVisibility(mode == INPUT_MODE_VOICE ? View.VISIBLE : View.GONE);
+        }
+        if (textInputContainer != null) {
+            textInputContainer.setVisibility(mode == INPUT_MODE_TEXT ? View.VISIBLE : View.GONE);
+        }
+        if (toggleInputModeView != null) {
+            boolean showToggle = AssistantController.getInstance().shouldShowInputModeToggle();
+            toggleInputModeView.setVisibility(showToggle ? View.VISIBLE : View.GONE);
+            if (showToggle) {
+                int iconRes = mode == INPUT_MODE_VOICE
+                        ? R.drawable.baseline_keyboard_24
+                        : R.drawable.baseline_mic_24;
+                toggleInputModeView.setImageResource(iconRes);
+            }
+        }
+        if (mode == INPUT_MODE_VOICE && inputEditText != null) {
+            inputEditText.setText("");
+            hideSoftInput();
+        }
+        if (mode == INPUT_MODE_TEXT) {
+            updateSendButtonState();
+        }
+    }
+
+    private void updateSendButtonState() {
+        if (sendTextView == null && sendCardView == null) {
+            return;
+        }
+        boolean enabled = false;
+        if (inputEditText != null) {
+            String raw = inputEditText.getText() == null ? "" : inputEditText.getText().toString();
+            enabled = !TextUtils.isEmpty(raw) && !TextUtils.isEmpty(raw.trim());
+        }
+        float alpha = enabled ? 1.0f : 0.4f;
+        if (sendCardView != null) {
+            sendCardView.setEnabled(enabled);
+            sendCardView.setAlpha(alpha);
+        }
+        if (sendTextView != null) {
+            sendTextView.setEnabled(enabled);
+            sendTextView.setAlpha(alpha);
+        }
+    }
+
+    private void onSendClicked() {
+        if (inputEditText == null) {
+            return;
+        }
+        String raw = inputEditText.getText() == null ? "" : inputEditText.getText().toString();
+        String text = raw.trim();
+        if (TextUtils.isEmpty(text)) {
+            updateSendButtonState();
+            return;
+        }
+        hideSoftInput();
+        inputEditText.setText("");
+        AssistantController.getInstance().onTextSubmitted(text);
+        if (chatRecyclerView != null && !messageBeen.isEmpty()) {
+            chatRecyclerView.postDelayed(() -> chatRecyclerView.scrollToPosition(messageBeen.size() - 1), 120);
+        }
+    }
+
+    private void hideSoftInput() {
+        try {
+            if (inputEditText != null) {
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.hideSoftInputFromWindow(inputEditText.getWindowToken(), 0);
+                }
+                inputEditText.clearFocus();
+            }
+        } catch (Throwable t) {
+            LogUtil.w("assistant hide soft input failed: " + t);
+        }
     }
 
     private void showSettingsDialog() {
@@ -298,10 +441,53 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
         fragment.setListener(new AssistantSettingsFragment.Listener() {
             @Override
             public void onSettingsChanged() {
-                AssistantController.getInstance().onAssistantTtsSettingChanged();
+                AssistantController.getInstance().onAssistantSettingsChanged();
             }
         });
         fragment.show(getSupportFragmentManager(), "assistantSettings");
+    }
+
+    private boolean handleRecordTouch(@NonNull View v, @NonNull MotionEvent event) {
+        AssistantController controller = AssistantController.getInstance();
+        if (controller.isContinuousVoiceInteractionActive()) {
+            switch (event.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                    v.setPressed(true);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (v.isPressed()) {
+                        controller.onRecordPressDown();
+                    }
+                    v.setPressed(false);
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_OUTSIDE:
+                    v.setPressed(false);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        switch (event.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                v.setPressed(true);
+                controller.onRecordPressDown();
+                return true;
+            case MotionEvent.ACTION_UP:
+                controller.onRecordPressUp();
+                v.setPressed(false);
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_OUTSIDE:
+                controller.onRecordPressCancel();
+                v.setPressed(false);
+                return true;
+            default:
+                return false;
+        }
     }
 
     private ChatMessageBean toChatMessage(@NonNull AssistantSceneMessage message) {
@@ -320,6 +506,22 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
                 break;
         }
         bean.stableId = message.getStableId();
+        return bean;
+    }
+
+    private ChatMessageBean buildTransientGreetingMessage() {
+        if (getInputMode() != INPUT_MODE_VOICE) {
+            return null;
+        }
+        if (!messageBeen.isEmpty()) {
+            return null;
+        }
+        String greeting = AssistantController.getInstance().getTransientGreetingText();
+        if (TextUtils.isEmpty(greeting)) {
+            return null;
+        }
+        ChatMessageBean bean = new ChatMessageBean(ChatMessageBean.TYPE_RECEIVED, getString(R.string.app_name), "", greeting);
+        bean.stableId = TRANSIENT_GREETING_STABLE_ID;
         return bean;
     }
 }

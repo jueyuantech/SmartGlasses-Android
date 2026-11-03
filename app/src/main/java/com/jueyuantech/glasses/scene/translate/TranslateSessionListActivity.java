@@ -24,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.bean.SpeechSession;
+import com.jueyuantech.glasses.common.TestModeGate;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.db.DBHelper;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneController;
@@ -361,7 +362,7 @@ public class TranslateSessionListActivity extends AppCompatActivity implements V
             );
             holder.sessionMetaTv.setVisibility(View.VISIBLE);
             holder.sessionMetaTv.setText(buildSessionMeta(item));
-            holder.timeTv.setText(Utils.getTimeStr(item.getCreateDate()));
+            holder.timeTv.setVisibility(View.GONE);
             holder.renameIv.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
             holder.renameIv.setOnClickListener(v -> showRenameDialog(item));
             holder.selectedIv.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
@@ -373,10 +374,20 @@ public class TranslateSessionListActivity extends AppCompatActivity implements V
 
         @NonNull
         private String buildSessionMeta(@NonNull SpeechSession session) {
+            String timeStr = Utils.getTimeStr(session.getCreateDate());
+            String bizMode = resolveBizModeTitle(session);
+            if (TestModeGate.isEnabled()) {
+                return context.getString(
+                        R.string.meta_format_translate_testmode,
+                        timeStr,
+                        bizMode,
+                        resolveAudioSourceTitle(session.getAudioSource())
+                );
+            }
             return context.getString(
-                    R.string.translate_session_list_meta_compact_format,
-                    resolveBizModeTitle(session),
-                    resolveAudioSourceTitle(session.getAudioSource())
+                    R.string.meta_format_translate_normal,
+                    timeStr,
+                    bizMode
             );
         }
 

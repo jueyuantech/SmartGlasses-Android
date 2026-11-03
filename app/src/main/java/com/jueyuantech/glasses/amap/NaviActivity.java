@@ -2,22 +2,27 @@ package com.jueyuantech.glasses.amap;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.util.Base64;
+import android.text.TextUtils;
 import android.view.View;
-import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.gson.Gson;
 import com.amap.api.maps.AMapException;
-import com.amap.api.maps.model.LatLng;
 import com.amap.api.navi.AMapNavi;
 import com.amap.api.navi.AMapNaviListener;
 import com.amap.api.navi.AmapRouteActivity;
@@ -35,35 +40,37 @@ import com.amap.api.navi.model.AimLessModeCongestionInfo;
 import com.amap.api.navi.model.AimLessModeStat;
 import com.amap.api.navi.model.NaviInfo;
 import com.amap.api.navi.view.NextTurnTipView;
-import com.google.gson.Gson;
+import com.jueyuantech.glasses.R;
+import com.jueyuantech.glasses.amap.roadnet.RoadDataPackageManager;
+import com.jueyuantech.glasses.amap.sync.NavInfoMode;
+import com.jueyuantech.glasses.amap.sync.NavModeResolver;
+import com.jueyuantech.glasses.amap.sync.NavRemoteSink;
+import com.jueyuantech.glasses.amap.sync.NavSyncAgent;
 import com.jueyuantech.glasses.common.Constants;
+import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.device.H6ClientProvider;
-import com.jueyuantech.glasses.util.BitmapUtil;
 import com.jueyuantech.glasses.util.BroadcastUtil;
 import com.jueyuantech.glasses.util.LogUtil;
+import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.venussdk.VNConstant;
 import com.jueyuantech.venussdk.VNCommon;
-import com.jueyuantech.venussdk.VNUtils;
-import com.jueyuantech.venussdk.bean.VNHealthInfo;
 import com.jueyuantech.venussdk.bean.VNNavInfo;
+import com.jueyuantech.venussdk.cb.VNCommonCallBack;
 import com.jytekai.floatair.device.ext.nav.NavExtClient;
 
-import java.util.Random;
+import java.util.Map;
 
 public class NaviActivity extends AmapRouteActivity {
-    private Gson gson = new Gson();
-    private Random random = new Random();
+    private static final long KEEP_ALIVE_INTERVAL_MS = 15_000L;
+    private static final String TAG = "NaviActivity";
+    private static final String MMKV_ROADNET_SKIP_UPDATE_VERSION_KEY = "roadnet_skip_update_version";
+
     private int mLastIconType = -1;
-    private ImageView mIconNttvCloud;
     private NextTurnTipView mIconNttvLocal;
     protected AMapNavi mAMapNavi;
     private static float mCurSpeed = 0;
-    LatLng p1 = new LatLng(39.993266, 116.473193);//首开广场
-    LatLng p2 = new LatLng(39.917337, 116.397056);//故宫博物院
-    LatLng p3 = new LatLng(39.904556, 116.427231);//北京站
-    LatLng p4 = new LatLng(39.773801, 116.368984);//新三余公园(南5环)
-    LatLng p5 = new LatLng(40.041986, 116.414496);//立水桥(北5环)
+    private final Gson mGson = new Gson();
 
     /* VenusAppBaseActivity START */
     private boolean ENTER_FROM_VENUS = false;
@@ -72,10 +79,57 @@ public class NaviActivity extends AmapRouteActivity {
 
     @Nullable
     private NavExtClient navExtClient;
+    /** 仅作为获取 NavExtClient 的非空占位：provider 收到 null 时会直接返回 null。 */
     private final NavExtClient.Listener navClientListener = new NavExtClient.Listener() {
     };
 
-    private static final long KEEP_ALIVE_INTERVAL_MS = 15_000L;
+    /** 按设置创建的同步代理；标准与增强是并列同级的两个实现。 */
+    private NavSyncAgent mSyncAgent;
+    private NavInfoMode mNavInfoMode;
+    private RoadDataPackageManager mRoadDataPackageManager;
+    private boolean mNavInitialized = false;
+    private boolean mExitReceiverRegistered = false;
+    private boolean mRoadPreparationRunning = false;
+    @Nullable
+    private BottomSheetDialog mRoadDataPromptDialog;
+    @Nullable
+    private AlertDialog mRoadDataPreparingDialog;
+    @Nullable
+    private AlertDialog mRoadDataResultDialog;
+    @Nullable
+    private ProgressBar mRoadDataPreparingProgressBar;
+    @Nullable
+    private TextView mRoadDataPreparingMessageView;
+
+    /** 导航信息出站通道：H6 走私有链路，其余机型走 VNCommon。 */
+    private final NavRemoteSink mRemoteSink = new NavRemoteSink() {
+        @Override
+        public void updateNav(@NonNull VNNavInfo navInfo) {
+            if (DeviceManager.getInstance().getBoundDeviceModel() == Constants.DEVICE_MODEL_H6) {
+                NavExtClient client = getNavExtClient();
+                if (client == null) {
+                    LogUtil.w("nav sync push H6 skipped: client unavailable");
+                    return;
+                }
+                client.sendUpdateNav(navInfo, null);
+                return;
+            }
+            VNCommon.updateNav(navInfo, null);
+        }
+
+        @Override
+        public boolean setState(@NonNull Map<String, Object> data) {
+            NavExtClient client = getNavExtClient();
+            return client != null && client.sendSetState(data);
+        }
+
+        @Override
+        public boolean setMap(@NonNull Map<String, Object> data) {
+            NavExtClient client = getNavExtClient();
+            return client != null && client.sendSetMap(data);
+        }
+    };
+
     private Handler mKeepAliveHandler;
     private Runnable mKeepAliveRunnable;
     private boolean mKeepAliveScheduled = false;
@@ -84,6 +138,10 @@ public class NaviActivity extends AmapRouteActivity {
         public void onRemoteViewIdUpdated(int viewId) {
             if (viewId == VNConstant.View.MAP) {
                 startKeepAliveTimer();
+                DeviceManager.getInstance().requestSetScreenOnScope(1, null);
+                if (mSyncAgent != null) {
+                    mSyncAgent.onViewOpened();
+                }
             } else {
                 stopKeepAliveTimer();
             }
@@ -134,9 +192,8 @@ public class NaviActivity extends AmapRouteActivity {
         super.onCreate(savedInstanceState);
 
         LogUtil.mark();
-
-        initKeepAliveTimer();
-        DeviceManager.getInstance().addRemoteViewIdListener(mRemoteViewIdListener);
+        mNavInfoMode = NavModeResolver.resolveEffectiveMode();
+        mRoadDataPackageManager = new RoadDataPackageManager(getApplicationContext());
 
         /* VenusAppBaseActivity START */
         try {
@@ -148,12 +205,7 @@ public class NaviActivity extends AmapRouteActivity {
         IntentFilter exitFromVenusIntent = new IntentFilter();
         exitFromVenusIntent.addAction("com.jueyuantech.glasses.ACTION_EXIT_FROM_VENUS");
         BroadcastUtil.registerNotExported(this, exitFromVenusReceiver, exitFromVenusIntent);
-
-        if (ENTER_FROM_VENUS) {
-            // do nothing
-        } else {
-            notifyVenusEnter();
-        }
+        mExitReceiverRegistered = true;
         /* VenusAppBaseActivity END */
 
         try {
@@ -161,8 +213,11 @@ public class NaviActivity extends AmapRouteActivity {
         } catch (AMapException e) {
             e.printStackTrace();
         }
-
-        addAMapNaviListener();
+        if (requiresRoadDataGate()) {
+            maybeEnterEnhancedNavigation();
+        } else {
+            continueEnterNavigation(true);
+        }
     }
 
     @Override
@@ -210,9 +265,13 @@ public class NaviActivity extends AmapRouteActivity {
         } else {
             notifyVenusExit();
         }
-        unregisterReceiver(exitFromVenusReceiver);
+        if (mExitReceiverRegistered) {
+            unregisterReceiver(exitFromVenusReceiver);
+            mExitReceiverRegistered = false;
+        }
         /* VenusAppBaseActivity END */
 
+        dismissRoadDataDialogs();
         DeviceManager.getInstance().removeRemoteViewIdListener(mRemoteViewIdListener);
         stopKeepAliveTimer();
         if (mKeepAliveHandler != null) {
@@ -220,6 +279,9 @@ public class NaviActivity extends AmapRouteActivity {
             mKeepAliveHandler = null;
         }
         mKeepAliveRunnable = null;
+        if (mSyncAgent != null) {
+            mSyncAgent.onRelease();
+        }
 
         removeAMapNaviListener();
         releaseH6NavClient();
@@ -229,7 +291,8 @@ public class NaviActivity extends AmapRouteActivity {
 
     /* VenusAppBaseActivity START */
     private void notifyVenusEnter() {
-        DeviceManager.getInstance().requestSetView(VNConstant.View.MAP, null);
+        DeviceManager.getInstance().requestSetView(VNConstant.View.MAP,
+                createSetViewNavCallback("navi.notifyVenusEnter"));
     }
 
     private void notifyVenusExit() {
@@ -265,24 +328,189 @@ public class NaviActivity extends AmapRouteActivity {
         }
     }
 
-    private void startWork() {
-        mLastIconType = -1;
-    }
-
-    private void stopWork() {
-
-    }
-
-    private void updateNavInfo(VNNavInfo navInfo) {
-        LogUtil.i(gson.toJson(navInfo));
-        if (DeviceManager.getInstance().getBoundDeviceModel() == Constants.DEVICE_MODEL_H6) {
-            NavExtClient client = getNavExtClient();
-            if (client != null) {
-                client.sendUpdateNav(navInfo, null);
+    private VNCommonCallBack<Void> createSetViewNavCallback(String logTag) {
+        return new VNCommonCallBack<Void>() {
+            @Override
+            public void onDelivered() {
             }
+
+            @Override
+            public void onSuccess(Void unused) {
+                DeviceManager.getInstance().requestSetScreenOnScope(1, null);
+                if (mSyncAgent != null) {
+                    mSyncAgent.onViewOpened();
+                }
+            }
+
+            @Override
+            public void onError(int code, String msg) {
+                if (!UserPromptHelper.shouldHandleSetViewError()) {
+                    return;
+                }
+                runOnUiThread(() -> {
+                    UserPromptHelper.showSetViewFailure(NaviActivity.this, logTag, code, msg);
+                    finish();
+                });
+            }
+        };
+    }
+
+    private boolean requiresRoadDataGate() {
+        return mNavInfoMode == NavInfoMode.ENHANCED
+                && DeviceManager.getInstance().getBoundDeviceModel() == Constants.DEVICE_MODEL_H6;
+    }
+
+    private void maybeEnterEnhancedNavigation() {
+        RoadDataPackageManager.ValidationResult localValidation =
+                mRoadDataPackageManager.validateInstalledPackage();
+
+        //TODO 对接roadnet后支持开启小地图模式
+        // continueEnterNavigation(true);
+        enterWithoutMap();
+    }
+
+    private void continueEnterNavigation(boolean enableMapSync) {
+        if (mNavInitialized) {
             return;
         }
-        VNCommon.updateNav(navInfo, null);
+        mNavInitialized = true;
+        mSyncAgent = NavSyncAgent.create(getApplicationContext(), mNavInfoMode, mRemoteSink);
+        mSyncAgent.setMapEnabled(enableMapSync);
+
+        initKeepAliveTimer();
+        DeviceManager.getInstance().addRemoteViewIdListener(mRemoteViewIdListener);
+
+        if (!ENTER_FROM_VENUS) {
+            notifyVenusEnter();
+        }
+        addAMapNaviListener();
+    }
+
+    private void enterWithoutMap() {
+        continueEnterNavigation(false);
+    }
+
+    private void showRoadDataPreparingDialog() {
+        dismissRoadDataPreparingDialog();
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int horizontal = dpToPx(24);
+        int vertical = dpToPx(20);
+        root.setPadding(horizontal, vertical, horizontal, vertical);
+
+        ProgressBar progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setIndeterminate(true);
+        progressBar.setMax(100);
+        LinearLayout.LayoutParams progressLayoutParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        root.addView(progressBar, progressLayoutParams);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.roadnet_prepare_dialog_title)
+                .setView(root)
+                .setCancelable(false)
+                .create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnDismissListener(unused -> {
+            if (mRoadDataPreparingDialog == dialog) {
+                mRoadDataPreparingDialog = null;
+                mRoadDataPreparingProgressBar = null;
+                mRoadDataPreparingMessageView = null;
+            }
+        });
+        mRoadDataPreparingDialog = dialog;
+        mRoadDataPreparingProgressBar = progressBar;
+        mRoadDataPreparingMessageView = null;
+        dialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, dialog);
+    }
+
+    private void updateRoadDataPreparingDialog(@NonNull String message,
+                                               boolean indeterminate,
+                                               int progress) {
+        if (mRoadDataPreparingMessageView != null) {
+            mRoadDataPreparingMessageView.setText(message);
+        }
+        if (mRoadDataPreparingProgressBar != null) {
+            mRoadDataPreparingProgressBar.setIndeterminate(indeterminate);
+            if (!indeterminate) {
+                mRoadDataPreparingProgressBar.setProgress(progress);
+            }
+        }
+    }
+
+    private boolean isRoadnetUpdateSuppressed(@Nullable String datasetVersion) {
+        if (TextUtils.isEmpty(datasetVersion)) {
+            return false;
+        }
+        return TextUtils.equals(
+                datasetVersion,
+                MmkvUtil.decodeString(MMKV_ROADNET_SKIP_UPDATE_VERSION_KEY, ""));
+    }
+
+    private void suppressRoadnetUpdate(@NonNull String datasetVersion) {
+        MmkvUtil.encode(MMKV_ROADNET_SKIP_UPDATE_VERSION_KEY, datasetVersion);
+    }
+
+    private void clearSuppressedRoadnetUpdate() {
+        MmkvUtil.removeKey(MMKV_ROADNET_SKIP_UPDATE_VERSION_KEY);
+    }
+
+    private void dismissRoadDataPromptDialog() {
+        if (mRoadDataPromptDialog != null) {
+            DialogInterface dialog = mRoadDataPromptDialog;
+            mRoadDataPromptDialog = null;
+            dialog.dismiss();
+        }
+    }
+
+    private void dismissRoadDataPreparingDialog() {
+        if (mRoadDataPreparingDialog != null) {
+            DialogInterface dialog = mRoadDataPreparingDialog;
+            mRoadDataPreparingDialog = null;
+            dialog.dismiss();
+        }
+    }
+
+    private void dismissRoadDataResultDialog() {
+        if (mRoadDataResultDialog != null) {
+            DialogInterface dialog = mRoadDataResultDialog;
+            mRoadDataResultDialog = null;
+            dialog.dismiss();
+        }
+    }
+
+    private void dismissRoadDataDialogs() {
+        dismissRoadDataPromptDialog();
+        dismissRoadDataPreparingDialog();
+        dismissRoadDataResultDialog();
+    }
+
+    private int dpToPx(int dp) {
+        return (int) (dp * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /**
+     * 解析本次回调的转向图：仅图标类型变化时返回位图，未变化返回 null 表示不覆盖远端图标。
+     * 返回的位图由代理按模式选择编码方式。
+     */
+    @Nullable
+    private Bitmap resolveNavTurnIcon(NaviInfo naviInfo) {
+        if (mLastIconType == naviInfo.getIconType()) {
+            return null;
+        }
+        mLastIconType = naviInfo.getIconType();
+        Bitmap bmp = naviInfo.getIconBitmap();
+        if (null == bmp) { // 如果SDK回调中没有图像信息，则从本地组件中获取
+            if (mIconNttvLocal.getDrawable() instanceof BitmapDrawable) {
+                bmp = ((BitmapDrawable) mIconNttvLocal.getDrawable()).getBitmap();
+            }
+        }
+        return bmp;
     }
 
     @Nullable
@@ -302,53 +530,6 @@ public class NaviActivity extends AmapRouteActivity {
         navExtClient = null;
     }
 
-    private void updateHealthInfo() {
-        VNHealthInfo healthInfo = new VNHealthInfo();
-        healthInfo.setBmp((70 + random.nextInt(10)) + " bmp");
-        VNCommon.updateHealth(healthInfo, null);
-    }
-
-    private String formatDistance(int meters) {
-        if (meters < 1000) {
-            return meters + "米";
-        } else if (meters < 1000 * 100) {
-            double kilometers = meters / 1000.0;
-            return String.format("%.1f公里", kilometers);
-        } else {
-            int kilometers = meters / 1000;
-            return kilometers + "公里";
-        }
-    }
-
-    /**
-     * 将秒数格式化为时间字符串
-     * @param totalSeconds 总秒数
-     * @return 格式化后的时间字符串，例如：1小时30分钟、45分钟、1分钟
-     */
-    private String formatTimeFromSeconds(int totalSeconds) {
-        if (totalSeconds <= 0) {
-            return "0分钟";
-        }
-        
-        int hours = totalSeconds / 3600;
-        int minutes = (totalSeconds % 3600) / 60;
-        
-        // 不到1分钟的，显示为1分钟
-        if (hours == 0 && minutes == 0) {
-            return "1分钟";
-        }
-        
-        StringBuilder result = new StringBuilder();
-        if (hours > 0) {
-            result.append(hours).append("小时");
-        }
-        if (minutes > 0 || hours > 0) {
-            result.append(minutes).append("分钟");
-        }
-        
-        return result.toString();
-    }
-
     private AMapNaviListener aMapNaviListener = new AMapNaviListener() {
         @Override
         public void onInitNaviFailure() {
@@ -363,6 +544,9 @@ public class NaviActivity extends AmapRouteActivity {
         @Override
         public void onStartNavi(int i) {
             LogUtil.mark();
+            if (mSyncAgent != null) {
+                mSyncAgent.onStartNavi();
+            }
         }
 
         @Override
@@ -374,6 +558,9 @@ public class NaviActivity extends AmapRouteActivity {
         public void onLocationChange(AMapNaviLocation aMapNaviLocation) {
             LogUtil.mark();
             mCurSpeed = aMapNaviLocation.getSpeed();
+            if (mSyncAgent != null) {
+                mSyncAgent.onLocationChanged(aMapNaviLocation);
+            }
         }
 
         @Override
@@ -394,6 +581,9 @@ public class NaviActivity extends AmapRouteActivity {
         @Override
         public void onArriveDestination() {
             LogUtil.mark();
+            if (mSyncAgent != null) {
+                mSyncAgent.onArriveDestination();
+            }
         }
 
         @Override
@@ -425,41 +615,10 @@ public class NaviActivity extends AmapRouteActivity {
         public void onNaviInfoUpdate(NaviInfo naviInfo) {
             LogUtil.i(naviInfo.getCurStepRetainDistance() + "m : 图标（" + naviInfo.getIconType() + "） " + naviInfo.getNextRoadName() + " " + naviInfo.getIconBitmap());
 
-            VNNavInfo navInfo = new VNNavInfo();
-            navInfo.setIconType(naviInfo.getIconType());
-            // 如果导航图标发生变化，再传输新的图标
-            if (mLastIconType != navInfo.getIconType()) {
-                Bitmap bmp = naviInfo.getIconBitmap();
-                if (null == bmp) { // 如果SDK回调中没有图像信息，则从本地组件中获取
-                    if (mIconNttvLocal.getDrawable() instanceof BitmapDrawable) {
-                        bmp = ((BitmapDrawable) mIconNttvLocal.getDrawable()).getBitmap();
-                    }
-                }
-
-                if (null != bmp) {
-                    try {
-                        int model = DeviceManager.getInstance().getBoundDeviceModel();
-                        if (Constants.DEVICE_MODEL_H6 == model) {
-                            navInfo.setIconBytes(VNUtils.encodeBmpBytesFromChannel(bmp, 48, 48, VNConstant.ColorChannel.G));
-                        } else {
-                            navInfo.setIconBitmap(VNUtils.encodeBmpBase64FromChannel(bmp, 48, 48, VNConstant.ColorChannel.G));
-                        }
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-                }
+            if (mSyncAgent != null) {
+                mSyncAgent.onNaviInfoUpdated(naviInfo, resolveNavTurnIcon(naviInfo),
+                        null == mAMapNavi ? null : mAMapNavi.getNaviPath());
             }
-            navInfo.setCurStepRetainDistance(formatDistance(naviInfo.getCurStepRetainDistance()));
-            navInfo.setNextRoadName(naviInfo.getNextRoadName());
-            navInfo.setSpeed(String.format("%.1f", mCurSpeed) + " km/h");
-            navInfo.setRemainDistance(formatDistance(naviInfo.getPathRetainDistance()));
-            navInfo.setRemainTime(formatTimeFromSeconds(naviInfo.getPathRetainTime()));
-            navInfo.setNavMode(1);
-
-            updateNavInfo(navInfo);
-            //updateHealthInfo();
-
-            mLastIconType = navInfo.getIconType();
         }
 
         @Override

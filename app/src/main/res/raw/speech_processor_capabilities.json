@@ -11,7 +11,84 @@
         { "langId": "zh-Hant", "vendorTag": "zh-TW" },
         { "langId": "en", "vendorTag": "en-US" },
         { "langId": "ja", "vendorTag": "ja-JP" },
-        { "langId": "ko", "vendorTag": "ko-KR" }
+        { "langId": "ko", "vendorTag": "ko-KR" },
+        { "langId": "ru", "vendorTag": "ru-RU" },
+        { "langId": "de", "vendorTag": "de-DE" },
+        { "langId": "es", "vendorTag": "es-ES" },
+        { "langId": "fr", "vendorTag": "fr-FR" },
+        { "langId": "it", "vendorTag": "it-IT" },
+        { "langId": "pt", "vendorTag": "pt-BR" },
+        { "langId": "ms-MY", "vendorTag": "ms-MY" },
+        { "langId": "en-SG", "vendorTag": "en-SG" },
+        { "langId": "km-KH", "vendorTag": "km-KH" },
+        { "langId": "id-ID", "vendorTag": "id-ID" },
+        { "langId": "lo-LA", "vendorTag": "lo-LA" },
+        { "langId": "my-MM", "vendorTag": "my-MM" },
+        { "langId": "fil-PH", "vendorTag": "fil-PH" },
+        { "langId": "ta-IN", "vendorTag": "ta-IN" },
+        { "langId": "th-TH", "vendorTag": "th-TH" },
+        { "langId": "vi-VN", "vendorTag": "vi-VN" },
+        { "langId": "ar-SA", "vendorTag": "ar-SA" }
+      ]
+    },
+    {
+      "id": "azure-westus.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-CN",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "zh-CN" },
+        { "langId": "zh-Hant", "vendorTag": "zh-TW" },
+        { "langId": "en", "vendorTag": "en-US" },
+        { "langId": "ja", "vendorTag": "ja-JP" },
+        { "langId": "ko", "vendorTag": "ko-KR" },
+        { "langId": "ru", "vendorTag": "ru-RU" },
+        { "langId": "de", "vendorTag": "de-DE" },
+        { "langId": "es", "vendorTag": "es-ES" },
+        { "langId": "fr", "vendorTag": "fr-FR" },
+        { "langId": "it", "vendorTag": "it-IT" },
+        { "langId": "pt", "vendorTag": "pt-BR" },
+        { "langId": "ms-MY", "vendorTag": "ms-MY" },
+        { "langId": "en-SG", "vendorTag": "en-SG" },
+        { "langId": "km-KH", "vendorTag": "km-KH" },
+        { "langId": "id-ID", "vendorTag": "id-ID" },
+        { "langId": "lo-LA", "vendorTag": "lo-LA" },
+        { "langId": "my-MM", "vendorTag": "my-MM" },
+        { "langId": "fil-PH", "vendorTag": "fil-PH" },
+        { "langId": "ta-IN", "vendorTag": "ta-IN" },
+        { "langId": "th-TH", "vendorTag": "th-TH" },
+        { "langId": "vi-VN", "vendorTag": "vi-VN" },
+        { "langId": "ar-SA", "vendorTag": "ar-SA" }
+      ]
+    },
+    {
+      "id": "azure-swc.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-Hans",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "zh-CN" },
+        { "langId": "zh-Hant", "vendorTag": "zh-TW" },
+        { "langId": "en", "vendorTag": "en-US" },
+        { "langId": "ja", "vendorTag": "ja-JP" },
+        { "langId": "ko", "vendorTag": "ko-KR" },
+        { "langId": "ru", "vendorTag": "ru-RU" },
+        { "langId": "de", "vendorTag": "de-DE" },
+        { "langId": "es", "vendorTag": "es-ES" },
+        { "langId": "fr", "vendorTag": "fr-FR" },
+        { "langId": "it", "vendorTag": "it-IT" },
+        { "langId": "pt", "vendorTag": "pt-BR" },
+        { "langId": "ms-MY", "vendorTag": "ms-MY" },
+        { "langId": "en-SG", "vendorTag": "en-SG" },
+        { "langId": "km-KH", "vendorTag": "km-KH" },
+        { "langId": "id-ID", "vendorTag": "id-ID" },
+        { "langId": "lo-LA", "vendorTag": "lo-LA" },
+        { "langId": "my-MM", "vendorTag": "my-MM" },
+        { "langId": "fil-PH", "vendorTag": "fil-PH" },
+        { "langId": "ta-IN", "vendorTag": "ta-IN" },
+        { "langId": "th-TH", "vendorTag": "th-TH" },
+        { "langId": "vi-VN", "vendorTag": "vi-VN" },
+        { "langId": "ar-SA", "vendorTag": "ar-SA" }
       ]
     },
     {
@@ -27,7 +104,23 @@
           "targets": [
             { "langId": "en", "vendorTag": "en" },
             { "langId": "ja", "vendorTag": "ja" },
-            { "langId": "ko", "vendorTag": "ko" }
+            { "langId": "ko", "vendorTag": "ko" },
+            { "langId": "ru", "vendorTag": "ru" },
+            { "langId": "de", "vendorTag": "de" },
+            { "langId": "fr", "vendorTag": "fr" },
+            { "langId": "es", "vendorTag": "es" },
+            { "langId": "it", "vendorTag": "it" },
+            { "langId": "pt", "vendorTag": "pt" },
+            { "langId": "ar", "vendorTag": "ar", "reverseSourceLangId": "ar-SA" },
+            { "langId": "ms", "vendorTag": "ms", "reverseSourceLangId": "ms-MY" },
+            { "langId": "km", "vendorTag": "km", "reverseSourceLangId": "km-KH" },
+            { "langId": "id", "vendorTag": "id", "reverseSourceLangId": "id-ID" },
+            { "langId": "lo", "vendorTag": "lo", "reverseSourceLangId": "lo-LA" },
+            { "langId": "my", "vendorTag": "my", "reverseSourceLangId": "my-MM" },
+            { "langId": "fil", "vendorTag": "fil", "reverseSourceLangId": "fil-PH" },
+            { "langId": "ta", "vendorTag": "ta", "reverseSourceLangId": "ta-IN" },
+            { "langId": "th", "vendorTag": "th", "reverseSourceLangId": "th-TH" },
+            { "langId": "vi", "vendorTag": "vi", "reverseSourceLangId": "vi-VN" }
           ]
         },
         {
@@ -35,7 +128,601 @@
           "vendorTag": "en",
           "targets": [
             { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
-            { "langId": "ja", "vendorTag": "ja" }
+            { "langId": "zh-Hant", "vendorTag": "zh-Hant" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" },
+            { "langId": "ru", "vendorTag": "ru" },
+            { "langId": "de", "vendorTag": "de" },
+            { "langId": "fr", "vendorTag": "fr" },
+            { "langId": "es", "vendorTag": "es" },
+            { "langId": "it", "vendorTag": "it" },
+            { "langId": "pt", "vendorTag": "pt" },
+            { "langId": "ar", "vendorTag": "ar", "reverseSourceLangId": "ar-SA" },
+            { "langId": "ms", "vendorTag": "ms", "reverseSourceLangId": "ms-MY" },
+            { "langId": "km", "vendorTag": "km", "reverseSourceLangId": "km-KH" },
+            { "langId": "id", "vendorTag": "id", "reverseSourceLangId": "id-ID" },
+            { "langId": "lo", "vendorTag": "lo", "reverseSourceLangId": "lo-LA" },
+            { "langId": "my", "vendorTag": "my", "reverseSourceLangId": "my-MM" },
+            { "langId": "fil", "vendorTag": "fil", "reverseSourceLangId": "fil-PH" },
+            { "langId": "ta", "vendorTag": "ta", "reverseSourceLangId": "ta-IN" },
+            { "langId": "th", "vendorTag": "th", "reverseSourceLangId": "th-TH" },
+            { "langId": "vi", "vendorTag": "vi", "reverseSourceLangId": "vi-VN" }
+          ]
+        },
+        {
+          "langId": "ja",
+          "vendorTag": "ja-JP",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ko",
+          "vendorTag": "ko-KR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ru",
+          "vendorTag": "ru-RU",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "de",
+          "vendorTag": "de-DE",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "es",
+          "vendorTag": "es-ES",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "fr",
+          "vendorTag": "fr-FR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "it",
+          "vendorTag": "it-IT",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "pt",
+          "vendorTag": "pt-BR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ms-MY",
+          "vendorTag": "ms-MY",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "en-SG",
+          "vendorTag": "en-SG",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "km-KH",
+          "vendorTag": "km-KH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "id-ID",
+          "vendorTag": "id-ID",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "lo-LA",
+          "vendorTag": "lo-LA",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "my-MM",
+          "vendorTag": "my-MM",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "fil-PH",
+          "vendorTag": "fil-PH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ta-IN",
+          "vendorTag": "ta-IN",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "th-TH",
+          "vendorTag": "th-TH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "vi-VN",
+          "vendorTag": "vi-VN",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ar-SA",
+          "vendorTag": "ar-SA",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "azure-westus.audio.translate",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSLATE",
+      "defaultSourceLanguage": "zh-CN",
+      "defaultTargetLanguage": "en",
+      "sourceLanguages": [
+        {
+          "langId": "zh-Hans",
+          "vendorTag": "zh-Hans",
+          "targets": [
+            { "langId": "en", "vendorTag": "en" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" },
+            { "langId": "ru", "vendorTag": "ru" },
+            { "langId": "de", "vendorTag": "de" },
+            { "langId": "fr", "vendorTag": "fr" },
+            { "langId": "es", "vendorTag": "es" },
+            { "langId": "it", "vendorTag": "it" },
+            { "langId": "pt", "vendorTag": "pt" },
+            { "langId": "ar", "vendorTag": "ar", "reverseSourceLangId": "ar-SA" },
+            { "langId": "ms", "vendorTag": "ms", "reverseSourceLangId": "ms-MY" },
+            { "langId": "km", "vendorTag": "km", "reverseSourceLangId": "km-KH" },
+            { "langId": "id", "vendorTag": "id", "reverseSourceLangId": "id-ID" },
+            { "langId": "lo", "vendorTag": "lo", "reverseSourceLangId": "lo-LA" },
+            { "langId": "my", "vendorTag": "my", "reverseSourceLangId": "my-MM" },
+            { "langId": "fil", "vendorTag": "fil", "reverseSourceLangId": "fil-PH" },
+            { "langId": "ta", "vendorTag": "ta", "reverseSourceLangId": "ta-IN" },
+            { "langId": "th", "vendorTag": "th", "reverseSourceLangId": "th-TH" },
+            { "langId": "vi", "vendorTag": "vi", "reverseSourceLangId": "vi-VN" }
+          ]
+        },
+        {
+          "langId": "en",
+          "vendorTag": "en",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "zh-Hant", "vendorTag": "zh-Hant" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" },
+            { "langId": "ru", "vendorTag": "ru" },
+            { "langId": "de", "vendorTag": "de" },
+            { "langId": "fr", "vendorTag": "fr" },
+            { "langId": "es", "vendorTag": "es" },
+            { "langId": "it", "vendorTag": "it" },
+            { "langId": "pt", "vendorTag": "pt" },
+            { "langId": "ar", "vendorTag": "ar", "reverseSourceLangId": "ar-SA" },
+            { "langId": "ms", "vendorTag": "ms", "reverseSourceLangId": "ms-MY" },
+            { "langId": "km", "vendorTag": "km", "reverseSourceLangId": "km-KH" },
+            { "langId": "id", "vendorTag": "id", "reverseSourceLangId": "id-ID" },
+            { "langId": "lo", "vendorTag": "lo", "reverseSourceLangId": "lo-LA" },
+            { "langId": "my", "vendorTag": "my", "reverseSourceLangId": "my-MM" },
+            { "langId": "fil", "vendorTag": "fil", "reverseSourceLangId": "fil-PH" },
+            { "langId": "ta", "vendorTag": "ta", "reverseSourceLangId": "ta-IN" },
+            { "langId": "th", "vendorTag": "th", "reverseSourceLangId": "th-TH" },
+            { "langId": "vi", "vendorTag": "vi", "reverseSourceLangId": "vi-VN" }
+          ]
+        },
+        {
+          "langId": "ja",
+          "vendorTag": "ja-JP",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ko",
+          "vendorTag": "ko-KR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ru",
+          "vendorTag": "ru-RU",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "de",
+          "vendorTag": "de-DE",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "es",
+          "vendorTag": "es-ES",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "fr",
+          "vendorTag": "fr-FR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "it",
+          "vendorTag": "it-IT",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "pt",
+          "vendorTag": "pt-BR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ms-MY",
+          "vendorTag": "ms-MY",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "en-SG",
+          "vendorTag": "en-SG",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "km-KH",
+          "vendorTag": "km-KH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "id-ID",
+          "vendorTag": "id-ID",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "lo-LA",
+          "vendorTag": "lo-LA",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "my-MM",
+          "vendorTag": "my-MM",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "fil-PH",
+          "vendorTag": "fil-PH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ta-IN",
+          "vendorTag": "ta-IN",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "th-TH",
+          "vendorTag": "th-TH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "vi-VN",
+          "vendorTag": "vi-VN",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ar-SA",
+          "vendorTag": "ar-SA",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "azure-swc.audio.translate",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSLATE",
+      "defaultSourceLanguage": "zh-Hans",
+      "defaultTargetLanguage": "en",
+      "sourceLanguages": [
+        {
+          "langId": "zh-Hans",
+          "vendorTag": "zh-Hans",
+          "targets": [
+            { "langId": "en", "vendorTag": "en" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" },
+            { "langId": "ru", "vendorTag": "ru" },
+            { "langId": "de", "vendorTag": "de" },
+            { "langId": "fr", "vendorTag": "fr" },
+            { "langId": "es", "vendorTag": "es" },
+            { "langId": "it", "vendorTag": "it" },
+            { "langId": "pt", "vendorTag": "pt" },
+            { "langId": "ar", "vendorTag": "ar", "reverseSourceLangId": "ar-SA" },
+            { "langId": "ms", "vendorTag": "ms", "reverseSourceLangId": "ms-MY" },
+            { "langId": "km", "vendorTag": "km", "reverseSourceLangId": "km-KH" },
+            { "langId": "id", "vendorTag": "id", "reverseSourceLangId": "id-ID" },
+            { "langId": "lo", "vendorTag": "lo", "reverseSourceLangId": "lo-LA" },
+            { "langId": "my", "vendorTag": "my", "reverseSourceLangId": "my-MM" },
+            { "langId": "fil", "vendorTag": "fil", "reverseSourceLangId": "fil-PH" },
+            { "langId": "ta", "vendorTag": "ta", "reverseSourceLangId": "ta-IN" },
+            { "langId": "th", "vendorTag": "th", "reverseSourceLangId": "th-TH" },
+            { "langId": "vi", "vendorTag": "vi", "reverseSourceLangId": "vi-VN" }
+          ]
+        },
+        {
+          "langId": "en",
+          "vendorTag": "en",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "zh-Hant", "vendorTag": "zh-Hant" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" },
+            { "langId": "ru", "vendorTag": "ru" },
+            { "langId": "de", "vendorTag": "de" },
+            { "langId": "fr", "vendorTag": "fr" },
+            { "langId": "es", "vendorTag": "es" },
+            { "langId": "it", "vendorTag": "it" },
+            { "langId": "pt", "vendorTag": "pt" },
+            { "langId": "ar", "vendorTag": "ar", "reverseSourceLangId": "ar-SA" },
+            { "langId": "ms", "vendorTag": "ms", "reverseSourceLangId": "ms-MY" },
+            { "langId": "km", "vendorTag": "km", "reverseSourceLangId": "km-KH" },
+            { "langId": "id", "vendorTag": "id", "reverseSourceLangId": "id-ID" },
+            { "langId": "lo", "vendorTag": "lo", "reverseSourceLangId": "lo-LA" },
+            { "langId": "my", "vendorTag": "my", "reverseSourceLangId": "my-MM" },
+            { "langId": "fil", "vendorTag": "fil", "reverseSourceLangId": "fil-PH" },
+            { "langId": "ta", "vendorTag": "ta", "reverseSourceLangId": "ta-IN" },
+            { "langId": "th", "vendorTag": "th", "reverseSourceLangId": "th-TH" },
+            { "langId": "vi", "vendorTag": "vi", "reverseSourceLangId": "vi-VN" }
+          ]
+        },
+        {
+          "langId": "ja",
+          "vendorTag": "ja-JP",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ko",
+          "vendorTag": "ko-KR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ru",
+          "vendorTag": "ru-RU",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "de",
+          "vendorTag": "de-DE",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "es",
+          "vendorTag": "es-ES",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "fr",
+          "vendorTag": "fr-FR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "it",
+          "vendorTag": "it-IT",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "pt",
+          "vendorTag": "pt-BR",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ms-MY",
+          "vendorTag": "ms-MY",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "en-SG",
+          "vendorTag": "en-SG",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "km-KH",
+          "vendorTag": "km-KH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "id-ID",
+          "vendorTag": "id-ID",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "lo-LA",
+          "vendorTag": "lo-LA",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "my-MM",
+          "vendorTag": "my-MM",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "fil-PH",
+          "vendorTag": "fil-PH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ta-IN",
+          "vendorTag": "ta-IN",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "th-TH",
+          "vendorTag": "th-TH",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "vi-VN",
+          "vendorTag": "vi-VN",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
+          ]
+        },
+        {
+          "langId": "ar-SA",
+          "vendorTag": "ar-SA",
+          "targets": [
+            { "langId": "zh-Hans", "vendorTag": "zh-Hans" },
+            { "langId": "en", "vendorTag": "en" }
           ]
         }
       ]
@@ -54,12 +741,100 @@
       ]
     },
     {
+      "id": "iflytek-webasr.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-cn",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "zh_cn" },
+        { "langId": "zh-Hant", "vendorTag": "zh_tw" },
+        { "langId": "en", "vendorTag": "en_us" },
+        { "langId": "ko", "vendorTag": "ko_kr" },
+        { "langId": "ja", "vendorTag": "ja_jp" }
+      ]
+    },
+    {
+      "id": "iflytek-webniu.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-Hans",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "zh_cn" },
+        { "langId": "zh-Hant", "vendorTag": "zh_tw" },
+        { "langId": "en", "vendorTag": "en_us" },
+        { "langId": "ko", "vendorTag": "ko_kr" },
+        { "langId": "ja", "vendorTag": "ja_jp" },
+        { "langId": "it", "vendorTag": "it_IT" },
+        { "langId": "de", "vendorTag": "de_DE" },
+        { "langId": "ru", "vendorTag": "ru-ru" },
+        { "langId": "fr", "vendorTag": "fr_fr" },
+        { "langId": "fil", "vendorTag": "fil_PH" },
+        { "langId": "ha", "vendorTag": "ha_NG" },
+        { "langId": "nl", "vendorTag": "nl_NL" },
+        { "langId": "cs", "vendorTag": "cs_CZ" },
+        { "langId": "ro", "vendorTag": "ro_ro" },
+        { "langId": "ms-MY", "vendorTag": "ms_MY" },
+        { "langId": "pt", "vendorTag": "pt_PT" },
+        { "langId": "sv", "vendorTag": "sv_SE" },
+        { "langId": "sw", "vendorTag": "sw_KE" },
+        { "langId": "th-TH", "vendorTag": "th_TH" },
+        { "langId": "tr", "vendorTag": "tr_TR" },
+        { "langId": "ur", "vendorTag": "ur_IN" },
+        { "langId": "uk", "vendorTag": "uk_UA" },
+        { "langId": "uz", "vendorTag": "uz_UZ" },
+        { "langId": "es", "vendorTag": "es_es" },
+        { "langId": "el", "vendorTag": "el_GR" },
+        { "langId": "id-ID", "vendorTag": "id_ID" },
+        { "langId": "vi-VN", "vendorTag": "vi_VN" },
+        { "langId": "ar", "vendorTag": "ar_il" },
+        { "langId": "bg", "vendorTag": "bg_bg" },
+        { "langId": "pl", "vendorTag": "pl_pl" },
+        { "langId": "fa", "vendorTag": "fa_IR" }
+      ]
+    },
+    {
+      "id": "iflytek-webiat.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "auto",
+      "sourceLanguages": [
+        { "langId": "auto", "vendorTag": "auto" }
+      ]
+    },
+    {
       "id": "aispeech.audio.transcribe",
       "category": "AUDIO_TO_TEXT",
       "task": "TRANSCRIBE",
       "defaultSourceLanguage": "zh-Hans",
       "sourceLanguages": [
         { "langId": "zh-Hans", "vendorTag": "Chinese" }
+      ]
+    },
+    {
+      "id": "mock.audio.transcribe",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSCRIBE",
+      "defaultSourceLanguage": "zh-Hans",
+      "sourceLanguages": [
+        { "langId": "zh-Hans", "vendorTag": "zh-CN" }
+      ]
+    },
+    {
+      "id": "mock.audio.translate",
+      "category": "AUDIO_TO_TEXT",
+      "task": "TRANSLATE",
+      "defaultSourceLanguage": "zh-Hans",
+      "defaultTargetLanguage": "en",
+      "sourceLanguages": [
+        {
+          "langId": "zh-Hans",
+          "vendorTag": "zh-CN",
+          "targets": [
+            { "langId": "en", "vendorTag": "en" },
+            { "langId": "ja", "vendorTag": "ja" },
+            { "langId": "ko", "vendorTag": "ko" }
+          ]
+        }
       ]
     },
     {

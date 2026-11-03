@@ -39,5 +39,5 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 
-    compileOnly(files("../app/libs/VenusSDK_v1.8.4-v20250709.01_1b524cb_release.aar"))
+    compileOnly(files("../app/libs/VenusSDK_v2.0.1-master_dbe7d79_release.aar"))
 }

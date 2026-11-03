@@ -63,6 +63,8 @@ public class FASystemRawClient {
         private Integer idleDetectionEnabled;
         private Integer notificationEnabled;
         private Integer keywordSpottingEnabled;
+        private Integer imuDoubleTapEnabled;
+        private Integer displayPosition;
         private String language;
         private DisplayConfig displayConfig;
     }
@@ -351,6 +353,16 @@ public class FASystemRawClient {
         requestVoidPayload(SYSTEM_APP_ID, "SystemConfig", "setDisplayPopupDepth", req, callback);
     }
 
+    public void setDisplayPosition(int position, VNCommonCallBack<Void> callback) {
+        Map<String, Object> req = new HashMap<>();
+        req.put("displayPosition", position);
+        requestVoidPayload(SYSTEM_APP_ID, "SystemConfig", "setDisplayPosition", req, callback);
+    }
+
+    public void getDisplayPosition(VNCommonCallBack<Integer> callback) {
+        requestIntValue("SystemConfig", "getDisplayPosition", "displayPosition", callback);
+    }
+
     public void openAssistant(VNCommonCallBack<Void> callback) {
         requestVoidPayload(SYSTEM_APP_ID, "SystemControl", "openAssistant", null, callback);
     }
@@ -369,6 +381,12 @@ public class FASystemRawClient {
 
     public void updateAssistantSttInfo(VNSttInfo sttInfo, VNCommonCallBack<Void> callback) {
         requestVoidPayload(SYSTEM_APP_ID, "SystemControl", "updateAssistantSttInfo", sttInfo, callback);
+    }
+
+    public void setScreenOnScope(int scope, VNCommonCallBack<Void> callback) {
+        Map<String, Object> req = new HashMap<>();
+        req.put("scope", scope);
+        requestVoidPayload(SYSTEM_APP_ID, "SystemControl", "setScreenOnScope", req, callback);
     }
 
     public void sendKeepAlive() {
@@ -501,6 +519,16 @@ public class FASystemRawClient {
         Map<String, Object> req = new HashMap<>();
         req.put("notificationEnabled", enabled);
         requestVoidPayload(SYSTEM_APP_ID, "SystemConfig", "setNotificationEnabled", req, callback);
+    }
+
+    public void getImuDoubleTapEnabled(VNCommonCallBack<Integer> callback) {
+        requestIntValue("SystemConfig", "getImuDoubleTapEnabled", "imuDoubleTapEnabled", callback);
+    }
+
+    public void setImuDoubleTapEnabled(int enabled, VNCommonCallBack<Void> callback) {
+        Map<String, Object> req = new HashMap<>();
+        req.put("imuDoubleTapEnabled", enabled);
+        requestVoidPayload(SYSTEM_APP_ID, "SystemConfig", "setImuDoubleTapEnabled", req, callback);
     }
 
     public void setAppConfig(AppConfig config, VNCommonCallBack<Void> callback) {
@@ -711,6 +739,12 @@ public class FASystemRawClient {
                             break;
                         case "keywordSpottingEnabled":
                             value = data.keywordSpottingEnabled;
+                            break;
+                        case "imuDoubleTapEnabled":
+                            value = data.imuDoubleTapEnabled;
+                            break;
+                        case "displayPosition":
+                            value = data.displayPosition;
                             break;
                         default:
                     }
@@ -1019,6 +1053,17 @@ public class FASystemRawClient {
                 }
                 return;
             }
+            case "onAttachmentTypeChanged": {
+                Integer attachmentSide = extractIntFromData(data, "attachmentSide");
+                Integer attachmentType = extractIntFromData(data, "attachmentType");
+                if (attachmentSide != null && attachmentType != null) {
+                    FALog.i(TAG, "onAttachmentTypeChanged side=" + attachmentSide + ", type=" + attachmentType);
+                    for (FASystemIndListener listener : systemIndListeners) {
+                        listener.onAttachmentStateChanged(attachmentSide, attachmentType);
+                    }
+                }
+                return;
+            }
             default:
                 FALog.i(TAG, "ignore unknown SystemInd cmd=" + cmd + " data=" + String.valueOf(data));
         }
@@ -1080,6 +1125,8 @@ public class FASystemRawClient {
                 return VNConstant.View.AI;
             case "reader":
                 return VNConstant.View.READER;
+            case "recorder":
+                return 1002;
             default:
                 Integer appId = runtime.getAppRegistry().findAppIdByName(pageName);
                 return appId != null ? appId : VNConstant.View.UNKNOWN;
@@ -1106,6 +1153,8 @@ public class FASystemRawClient {
                 return "ai";
             case VNConstant.View.READER:
                 return "reader";
+            case 1002:
+                return "recorder";
             default:
                 FAH6AppRegistry.RegisteredApp registeredApp = runtime.getAppRegistry().get(viewId);
                 if (registeredApp != null && registeredApp.getAppSpec() != null) {

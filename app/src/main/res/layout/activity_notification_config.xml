@@ -48,217 +48,12 @@
             android:src="@drawable/baseline_help_24" />
     </RelativeLayout>
 
-    <RelativeLayout
-        android:id="@+id/rl_footer"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_alignParentBottom="true"
-        android:layout_marginBottom="15dp"
-        android:minHeight="200dp"
-        android:background="@android:color/white">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            android:orientation="vertical"
-            android:background="@drawable/ripple_effect"
-            android:padding="15dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:text="通知测试配置"
-                android:textAppearance="@style/TextAppearance.AppCompat.Small"
-                android:textColor="@color/blue_sky"
-                android:textStyle="bold"
-                android:layout_marginBottom="15dp" />
-
-            <!-- ID 配置 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="12dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="60dp"
-                    android:layout_height="wrap_content"
-                    android:text="ID："
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tv_notification_id"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="1234"
-                    android:textSize="14sp"
-                    android:background="@android:color/transparent"
-                    android:padding="6dp"
-                    android:layout_marginEnd="8dp" />
-
-                <Button
-                    android:id="@+id/btn_generate_id"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="生成"
-                    android:textSize="11sp"
-                    android:minWidth="50dp"
-                    android:minHeight="0dp"
-                    android:padding="6dp" />
-            </LinearLayout>
-
-            <!-- Type 配置 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="12dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="60dp"
-                    android:layout_height="wrap_content"
-                    android:text="类型："
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/rg_notification_type"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rb_type_user"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="用户"
-                        android:textSize="12sp"
-                        android:checked="true" />
-
-                    <RadioButton
-                        android:id="@+id/rb_type_system"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="系统"
-                        android:textSize="12sp" />
-                </RadioGroup>
-            </LinearLayout>
-
-            <!-- Action 配置 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="12dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="60dp"
-                    android:layout_height="wrap_content"
-                    android:text="操作："
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/rg_notification_action"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rb_action_close"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="关闭"
-                        android:textSize="12sp" />
-
-                    <RadioButton
-                        android:id="@+id/rb_action_show"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="显示"
-                        android:textSize="12sp"
-                        android:checked="true" />
-
-                    <RadioButton
-                        android:id="@+id/rb_action_update"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="更新"
-                        android:textSize="12sp" />
-                </RadioGroup>
-            </LinearLayout>
-
-            <!-- Duration 配置 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="15dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="60dp"
-                    android:layout_height="wrap_content"
-                    android:text="持续："
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/rg_notification_duration"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rb_duration_persistent"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="常驻"
-                        android:textSize="12sp"
-                        android:checked="true" />
-
-                    <RadioButton
-                        android:id="@+id/rb_duration_auto_close"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="自动关闭"
-                        android:textSize="12sp" />
-                </RadioGroup>
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btn_send_test_notification"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="发送通知"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                android:layout_marginTop="5dp" />
-        </LinearLayout>
-    </RelativeLayout>
-
+    <!-- 自适应布局：整屏可滚动，横竖屏都不会裁切。头固定，中间所有内容（通知开关/应用列表/测试面板）滚动，底部操作按钮固定 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@id/rl_container_header"
-        android:layout_above="@id/rl_footer"
+        android:layout_alignParentBottom="true"
         android:layout_marginTop="20dp"
         android:orientation="vertical">
 
@@ -276,78 +71,357 @@
                 android:layout_centerVertical="true"
                 android:layout_marginStart="10dp"
                 android:text="@string/summery_notification"
-                android:textAppearance="@style/TextAppearance.AppCompat.Large"
-                android:textSize="18dp" />
+                android:textColor="@color/title_color_dark"
+                android:textSize="16sp" />
 
-            <TextView
+            <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/tv_state_notification_push"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_alignParentEnd="true"
                 android:layout_centerVertical="true"
-                android:layout_marginEnd="5dp"
-                android:text="@string/state_disabled"
-                android:textColor="@color/blue_sky"
-                android:textSize="18dp" />
+                android:layout_marginEnd="10dp"
+                android:clickable="false"
+                android:focusable="false"
+                android:trackTint="@color/gray_700"
+                android:thumbTint="@android:color/white"
+                android:stateListAnimator="@null" />
         </RelativeLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            android:layout_marginTop="30dp"
-            android:text="@string/label_app_list"
-            android:textAppearance="@style/TextAppearance.AppCompat.Small" />
-
-        <View
+        <!-- 可滚动内容区：应用列表 + 通知测试配置 -->
+        <androidx.core.widget.NestedScrollView
             android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginHorizontal="20dp"
-            android:layout_marginVertical="5dp"
-            android:background="@color/gray_700" />
-
-        <RelativeLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:overScrollMode="never">
 
             <LinearLayout
-                android:id="@+id/ll_control_container"
+                android:id="@+id/ll_app_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignParentBottom="true"
-                android:layout_marginHorizontal="15dp"
-                android:layout_marginVertical="10dp"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
-                <Button
-                    android:id="@+id/btn_pkg_reset"
+                <!-- 常用应用 -->
+                <TextView
+                    android:id="@+id/tv_label_favorite"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="20dp"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="12dp"
+                    android:text="@string/label_favorite_apps"
+                    android:textColor="@color/title_color_dark"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rcv_favorite"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/btn_select_default" />
+                    android:layout_marginHorizontal="20dp"
+                    android:overScrollMode="never"
+                    android:nestedScrollingEnabled="false" />
 
-                <Button
-                    android:id="@+id/btn_pkg_select_all"
+                <!-- 其他应用（可折叠） -->
+                <RelativeLayout
+                    android:id="@+id/rl_header_other"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginHorizontal="20dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/ripple_effect"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="0dp"
+                        android:text="@string/label_other_apps"
+                        android:textColor="@color/title_color_dark"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/iv_expand_arrow"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:layout_marginEnd="4dp"
+                        android:src="@drawable/baseline_expand_more_24" />
+                </RelativeLayout>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rcv_other"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/btn_select_all" />
+                    android:layout_marginHorizontal="20dp"
+                    android:layout_marginBottom="10dp"
+                    android:overScrollMode="never"
+                    android:nestedScrollingEnabled="false" />
 
-                <Button
-                    android:id="@+id/btn_pkg_unselect_all"
+                <RelativeLayout
+                    android:id="@+id/rl_footer"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/btn_unselect_all" />
+                    android:layout_marginHorizontal="20dp"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="10dp"
+                    android:minHeight="200dp"
+                    android:background="@color/gray_200">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/ripple_effect"
+                        android:padding="15dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_horizontal"
+                            android:text="通知测试配置"
+                            android:textAppearance="@style/TextAppearance.AppCompat.Small"
+                            android:textColor="@color/blue_sky"
+                            android:textStyle="bold"
+                            android:layout_marginBottom="15dp" />
+
+                        <!-- ID 配置 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="60dp"
+                                android:layout_height="wrap_content"
+                                android:text="ID："
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tv_notification_id"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="1234"
+                                android:textSize="14sp"
+                                android:background="@android:color/transparent"
+                                android:padding="6dp"
+                                android:layout_marginEnd="8dp" />
+
+                            <Button
+                                android:id="@+id/btn_generate_id"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="生成"
+                                android:textSize="11sp"
+                                android:minWidth="50dp"
+                                android:minHeight="0dp"
+                                android:padding="6dp" />
+                        </LinearLayout>
+
+                        <!-- Type 配置 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="60dp"
+                                android:layout_height="wrap_content"
+                                android:text="类型："
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <RadioGroup
+                                android:id="@+id/rg_notification_type"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="horizontal">
+
+                                <RadioButton
+                                    android:id="@+id/rb_type_user"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="用户"
+                                    android:textSize="12sp"
+                                    android:checked="true" />
+
+                                <RadioButton
+                                    android:id="@+id/rb_type_system"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="系统"
+                                    android:textSize="12sp" />
+                            </RadioGroup>
+                        </LinearLayout>
+
+                        <!-- Action 配置 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="12dp"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="60dp"
+                                android:layout_height="wrap_content"
+                                android:text="操作："
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <RadioGroup
+                                android:id="@+id/rg_notification_action"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="horizontal">
+
+                                <RadioButton
+                                    android:id="@+id/rb_action_close"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="关闭"
+                                    android:textSize="12sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rb_action_show"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="显示"
+                                    android:textSize="12sp"
+                                    android:checked="true" />
+
+                                <RadioButton
+                                    android:id="@+id/rb_action_update"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="更新"
+                                    android:textSize="12sp" />
+                            </RadioGroup>
+                        </LinearLayout>
+
+                        <!-- Duration 配置 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:layout_marginBottom="15dp"
+                            android:gravity="center_vertical">
+
+                            <TextView
+                                android:layout_width="60dp"
+                                android:layout_height="wrap_content"
+                                android:text="持续："
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <RadioGroup
+                                android:id="@+id/rg_notification_duration"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="horizontal">
+
+                                <RadioButton
+                                    android:id="@+id/rb_duration_persistent"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="常驻"
+                                    android:textSize="12sp"
+                                    android:checked="true" />
+
+                                <RadioButton
+                                    android:id="@+id/rb_duration_auto_close"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="自动关闭"
+                                    android:textSize="12sp" />
+                            </RadioGroup>
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/btn_send_test_notification"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="发送通知"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            android:layout_marginTop="5dp" />
+                    </LinearLayout>
+                </RelativeLayout>
             </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rcv_app"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_above="@id/ll_control_container"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginVertical="10dp" />
-        </RelativeLayout>
+        <!-- 底部操作按钮（固定） -->
+        <LinearLayout
+            android:id="@+id/ll_control_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginBottom="12dp"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_pkg_reset"
+                android:layout_width="0dp"
+                android:layout_height="45dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_btn_notification_selector"
+                android:text="@string/btn_select_default"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textAllCaps="false"
+                android:stateListAnimator="@null"
+                android:elevation="0dp" />
+
+            <Button
+                android:id="@+id/btn_pkg_select_all"
+                android:layout_width="0dp"
+                android:layout_height="45dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_btn_notification_selector"
+                android:text="@string/btn_select_all"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textAllCaps="false"
+                android:stateListAnimator="@null"
+                android:elevation="0dp" />
+
+            <Button
+                android:id="@+id/btn_pkg_unselect_all"
+                android:layout_width="0dp"
+                android:layout_height="45dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_btn_notification_selector"
+                android:text="@string/btn_unselect_all"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textAllCaps="false"
+                android:stateListAnimator="@null"
+                android:elevation="0dp" />
+
+        </LinearLayout>
     </LinearLayout>
 </RelativeLayout>

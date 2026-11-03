@@ -2,6 +2,7 @@ package com.jueyuantech.glasses;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,9 +13,13 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import com.jueyuantech.glasses.bean.UserInfo;
+import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.login.PhoneNumberLoginActivity;
+import com.jueyuantech.glasses.permission.BackgroundPermissionActivity;
+import com.jueyuantech.glasses.permission.NormalPermissionActivity;
+import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
 
 public class ProfileActivity extends AppCompatActivity implements View.OnClickListener {
@@ -26,6 +31,8 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
     private RelativeLayout mDevicesContainerRl;
     private RelativeLayout mPermissionContainerRl;
     private RelativeLayout mBackgroundPermissionContainerRl;
+    private RelativeLayout mNightModeContainerRl;
+    private TextView mNightModeTv;
     private RelativeLayout mGuideContainerRl;
     private RelativeLayout mFeedbackContainerRl;
     private RelativeLayout mAboutContainerRl;
@@ -55,6 +62,9 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
         mPermissionContainerRl.setOnClickListener(this);
         mBackgroundPermissionContainerRl = findViewById(R.id.rl_container_background_permission);
         mBackgroundPermissionContainerRl.setOnClickListener(this);
+        mNightModeContainerRl = findViewById(R.id.rl_container_night_mode);
+        mNightModeContainerRl.setOnClickListener(this);
+        mNightModeTv = findViewById(R.id.tv_night_mode);
         mGuideContainerRl = findViewById(R.id.rl_container_guide);
         mGuideContainerRl.setOnClickListener(this);
         mFeedbackContainerRl = findViewById(R.id.rl_container_feedback);
@@ -79,6 +89,8 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
                     FirmwareUpdateNoticeManager.hasNewVersionForCurrentDevice()
                             ? View.VISIBLE : View.GONE);
         }
+
+        refreshNightModeTitle();
     }
 
     @Override
@@ -103,6 +115,9 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
                 break;
             case R.id.rl_container_background_permission:
                 toBackgroundPermissionAct();
+                break;
+            case R.id.rl_container_night_mode:
+                showNightModeDialog();
                 break;
             case R.id.rl_container_guide:
                 toGuideAct();
@@ -148,6 +163,62 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
     private void toBackgroundPermissionAct() {
         Intent backgroundPermissionIntent = new Intent(this, BackgroundPermissionActivity.class);
         startActivity(backgroundPermissionIntent);
+    }
+
+    private void refreshNightModeTitle() {
+        if (mNightModeTv == null) return;
+        String[] titles = getResources().getStringArray(R.array.night_mode_title);
+        int cur = (int) MmkvUtil.decode(Constants.MMKV_NIGHT_MODE_KEY, Constants.NIGHT_MODE_DEFAULT);
+        int idx;
+        switch (cur) {
+            case Constants.NIGHT_MODE_NO:  idx = 1; break;
+            case Constants.NIGHT_MODE_YES: idx = 2; break;
+            case Constants.NIGHT_MODE_FOLLOW_SYSTEM:
+            default:                       idx = 0; break;
+        }
+        if (idx >= 0 && idx < titles.length) {
+            mNightModeTv.setText(titles[idx]);
+        }
+    }
+
+    private void showNightModeDialog() {
+        String[] titles = getResources().getStringArray(R.array.night_mode_title);
+        int cur = (int) MmkvUtil.decode(Constants.MMKV_NIGHT_MODE_KEY, Constants.NIGHT_MODE_DEFAULT);
+        int checkedItem;
+        switch (cur) {
+            case Constants.NIGHT_MODE_NO:  checkedItem = 1; break;
+            case Constants.NIGHT_MODE_YES: checkedItem = 2; break;
+            case Constants.NIGHT_MODE_FOLLOW_SYSTEM:
+            default:                       checkedItem = 0; break;
+        }
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle(R.string.title_app_settings_night_mode);
+        builder.setSingleChoiceItems(titles, checkedItem, (dialog, which) -> {
+            if (which < 0 || which >= titles.length) {
+                dialog.dismiss();
+                return;
+            }
+            int mode;
+            switch (which) {
+                case 1:  mode = Constants.NIGHT_MODE_NO; break;
+                case 2:  mode = Constants.NIGHT_MODE_YES; break;
+                case 0:
+                default: mode = Constants.NIGHT_MODE_FOLLOW_SYSTEM; break;
+            }
+            MyApplication.setNightMode(mode);
+            dialog.dismiss();
+            // recreate 当前 Activity，让主题/配置立即生效；
+            // onCreate 会重新走 refreshNightModeTitle()，右侧文字自动刷新。
+            recreate();
+        });
+        builder.setNegativeButton(android.R.string.cancel, null);
+        AlertDialog dialog = builder.show();
+        if (dialog.getWindow() != null) {
+            WindowManager.LayoutParams lp = dialog.getWindow().getAttributes();
+            lp.width = getWindowManager().getDefaultDisplay().getWidth() / 10 * 8;
+            dialog.getWindow().setAttributes(lp);
+        }
     }
 
     private void toGuideAct() {

@@ -3,9 +3,11 @@ package com.jueyuantech.glasses.scene.sttcore;
 import static com.jueyuantech.glasses.common.Constants.MIC_DIRECTIONAL_DEFAULT;
 import static com.jueyuantech.glasses.common.Constants.MMKV_MIC_DIRECTIONAL_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_SPEECH_TWIN_AUDIO_MODE_KEY;
+import static com.jueyuantech.glasses.common.Constants.MMKV_STT_GLASSES_FONT_LEVEL_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_TEXT_MODE_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_TRANS_SHOW_MODE_KEY;
 import static com.jueyuantech.glasses.common.Constants.SPEECH_CAPTURE_SOURCE_TWIN_AUDIO;
+import static com.jueyuantech.glasses.common.Constants.STT_GLASSES_FONT_LEVEL_DEFAULT;
 import static com.jueyuantech.glasses.common.Constants.TEXT_MODE_DEFAULT;
 import static com.jueyuantech.glasses.common.Constants.TRANS_SHOW_MODE_DEFAULT;
 
@@ -32,9 +34,12 @@ import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.common.Constants;
+import com.jueyuantech.glasses.common.TestModeGate;
 import com.jueyuantech.glasses.device.DeviceManager;
-import com.jueyuantech.glasses.scene.translate.TranslateDebugGate;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.scene.speech.config.catalog.CapabilityRegistry;
+import com.jueyuantech.glasses.scene.speech.config.catalog.ProcessorCapability;
+import com.jueyuantech.glasses.scene.speech.config.catalog.ProcessorUiNameMapper;
+import com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore;
 import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.venussdk.VNTwin;
 
@@ -44,6 +49,7 @@ import java.util.List;
 public class SttSettingsFragment extends BottomSheetDialogFragment implements View.OnClickListener {
     private static final float DIALOG_HEIGHT_RATIO = 0.82f;
     private static final int DIALOG_MIN_HEIGHT_DP = 620;
+    public static final String ARG_OWNER_ID = "arg_owner_id";
 
     private ImageView mCloseBtn;
     private TextView mTitleTv;
@@ -53,25 +59,48 @@ public class SttSettingsFragment extends BottomSheetDialogFragment implements Vi
     private View mTransShowModeRow;
     private View mCaptureSourceRow;
     private View mMicDirectionalRow;
+    private View mGlassesFontSizeRow;
     private AppCompatSpinner mSttEngineSpinner;
     private AppCompatSpinner mTextModeSpinner;
     private AppCompatSpinner mTransShowModeSpinner;
     private AppCompatSpinner mCaptureSourceSpinner;
     private AppCompatSpinner mMicDirectionalSpinner;
+    private AppCompatSpinner mGlassesFontSizeSpinner;
 
     private Listener mListener;
+    private String mOwnerId;
+
+    @NonNull
+    public static SttSettingsFragment newInstance() {
+        return newInstance(SttSceneValues.OWNER_TRANSCRIBE);
+    }
+
+    @NonNull
+    public static SttSettingsFragment newInstance(@NonNull String ownerId) {
+        SttSettingsFragment fragment = new SttSettingsFragment();
+        Bundle args = new Bundle();
+        args.putString(ARG_OWNER_ID, ownerId);
+        fragment.setArguments(args);
+        return fragment;
+    }
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setStyle(STYLE_NORMAL, R.style.FuncConfigDialog);
+        Bundle args = getArguments();
+        if (args != null) {
+            mOwnerId = args.getString(ARG_OWNER_ID, SttSceneValues.OWNER_TRANSCRIBE);
+        } else {
+            mOwnerId = SttSceneValues.OWNER_TRANSCRIBE;
+        }
     }
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
-        View rootView = inflater.inflate(R.layout.fragment_translate_settings, container, false);
+        View rootView = inflater.inflate(R.layout.fragment_stt_settings, container, false);
         bindViews(rootView);
         return rootView;
     }
@@ -127,47 +156,43 @@ public class SttSettingsFragment extends BottomSheetDialogFragment implements Vi
         mTransShowModeRow = rootView.findViewById(R.id.row_trans_show_mode);
         mCaptureSourceRow = rootView.findViewById(R.id.row_capture_source);
         mMicDirectionalRow = rootView.findViewById(R.id.row_mic_directional);
+        mGlassesFontSizeRow = rootView.findViewById(R.id.row_glasses_font_size);
         mSttEngineSpinner = mSttEngineRow.findViewById(R.id.spinner_value);
         mTextModeSpinner = mTextModeRow.findViewById(R.id.spinner_value);
         mTransShowModeSpinner = mTransShowModeRow.findViewById(R.id.spinner_value);
         mCaptureSourceSpinner = mCaptureSourceRow.findViewById(R.id.spinner_value);
         mMicDirectionalSpinner = mMicDirectionalRow.findViewById(R.id.spinner_value);
+        mGlassesFontSizeSpinner = mGlassesFontSizeRow.findViewById(R.id.spinner_value);
 
         configureSpinner(mSttEngineSpinner);
         configureSpinner(mTextModeSpinner);
         configureSpinner(mTransShowModeSpinner);
         configureSpinner(mCaptureSourceSpinner);
         configureSpinner(mMicDirectionalSpinner);
+        configureSpinner(mGlassesFontSizeSpinner);
 
         bindRowText(mSttEngineRow, R.string.title_app_settings_stt, R.string.summary_translate_settings_stt);
         bindRowText(mTextModeRow, R.string.title_app_settings_text_mode, R.string.summary_translate_settings_text_mode);
         bindRowText(mTransShowModeRow, R.string.title_app_settings_trans_show_mode, R.string.summary_translate_settings_trans_show_mode);
         bindRowText(mCaptureSourceRow, R.string.title_translate_settings_capture_source, R.string.summary_translate_settings_capture_source);
         bindRowText(mMicDirectionalRow, R.string.title_app_settings_mic_directional, R.string.summary_translate_settings_mic_directional);
+        bindRowText(mGlassesFontSizeRow, R.string.title_translate_settings_glasses_font_size, R.string.summary_translate_settings_glasses_font_size);
         bindRowClick(mSttEngineRow, mSttEngineSpinner);
         bindRowClick(mTextModeRow, mTextModeSpinner);
         bindRowClick(mTransShowModeRow, mTransShowModeSpinner);
         bindRowClick(mCaptureSourceRow, mCaptureSourceSpinner);
         bindRowClick(mMicDirectionalRow, mMicDirectionalSpinner);
+        bindRowClick(mGlassesFontSizeRow, mGlassesFontSizeSpinner);
     }
 
     private void bindSettings() {
-        String currentFunc = SttConfigManager.getInstance().getFunc();
-        boolean translateMode = Constants.STT_FUNC_TRANSLATE.equals(currentFunc);
+        boolean translateMode = SttSceneValues.OWNER_TRANSLATE.equals(mOwnerId);
         if (mTitleTv != null) {
             mTitleTv.setText(translateMode ? R.string.title_translate_settings : R.string.title_transcribe_settings);
         }
         updateDebugSettingVisibility();
         mTransShowModeRow.setVisibility(translateMode ? View.VISIBLE : View.GONE);
-        bindStringSpinner(
-                mSttEngineSpinner,
-                buildStringOptions(R.array.stt_engine_config_title, R.array.stt_engine_config_key),
-                SttConfigManager.getInstance().getEngine(),
-                selectedValue -> {
-                    SttConfigManager.getInstance().setEngine(selectedValue);
-                    notifySettingsChanged();
-                }
-        );
+        bindProcessorSpinner();
 
         bindIntSpinner(
                 mTextModeSpinner,
@@ -193,6 +218,27 @@ public class SttSettingsFragment extends BottomSheetDialogFragment implements Vi
 
         bindCaptureSourceSpinner();
         bindPickupModeSpinner();
+        bindGlassesFontSizeSpinner();
+    }
+
+    private void bindProcessorSpinner() {
+        String task = SttSceneValues.OWNER_TRANSLATE.equals(mOwnerId) ? "TRANSLATE" : "TRANSCRIBE";
+        List<ProcessorCapability> processors = CapabilityRegistry.listProcessorsByTask(requireContext(), task);
+        List<StringOption> options = new ArrayList<>();
+        for (ProcessorCapability p : processors) {
+            String uiName = ProcessorUiNameMapper.getUiName(p.getId());
+            options.add(new StringOption(uiName == null ? p.getId() : uiName, p.getId()));
+        }
+        String currentProcessorId = SpeechSelectionStore.getCurrentProcessorId(mOwnerId);
+        bindStringSpinner(
+                mSttEngineSpinner,
+                options,
+                currentProcessorId,
+                selectedValue -> {
+                    SpeechSelectionStore.setCurrentProcessorId(mOwnerId, selectedValue);
+                    notifySettingsChanged();
+                }
+        );
     }
 
     private void bindCaptureSourceSpinner() {
@@ -229,7 +275,7 @@ public class SttSettingsFragment extends BottomSheetDialogFragment implements Vi
     }
 
     private void updateDebugSettingVisibility() {
-        mSttEngineRow.setVisibility(TranslateDebugGate.isEnabled() ? View.VISIBLE : View.GONE);
+        mSttEngineRow.setVisibility(TestModeGate.isEnabled() ? View.VISIBLE : View.GONE);
     }
 
     private void bindPickupModeSpinner() {
@@ -257,6 +303,27 @@ public class SttSettingsFragment extends BottomSheetDialogFragment implements Vi
                 readIntSetting(MMKV_MIC_DIRECTIONAL_KEY, MIC_DIRECTIONAL_DEFAULT),
                 selectedValue -> {
                     MmkvUtil.encode(MMKV_MIC_DIRECTIONAL_KEY, selectedValue);
+                    notifySettingsChanged();
+                }
+        );
+    }
+
+    private void bindGlassesFontSizeSpinner() {
+        List<IntOption> options = buildIntOptions(
+                R.array.glasses_font_size_config_title,
+                R.array.glasses_font_size_config_key
+        );
+        int currentValue = Constants.clampSttGlassesFontLevel(
+                readIntSetting(MMKV_STT_GLASSES_FONT_LEVEL_KEY, STT_GLASSES_FONT_LEVEL_DEFAULT)
+        );
+        MmkvUtil.encode(MMKV_STT_GLASSES_FONT_LEVEL_KEY, currentValue);
+        bindIntSpinner(
+                mGlassesFontSizeSpinner,
+                options,
+                currentValue,
+                selectedValue -> {
+                    int clamped = Constants.clampSttGlassesFontLevel(selectedValue);
+                    MmkvUtil.encode(MMKV_STT_GLASSES_FONT_LEVEL_KEY, clamped);
                     notifySettingsChanged();
                 }
         );

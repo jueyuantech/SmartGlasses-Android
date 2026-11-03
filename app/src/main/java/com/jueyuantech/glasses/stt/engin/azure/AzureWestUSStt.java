@@ -2,10 +2,14 @@ package com.jueyuantech.glasses.stt.engin.azure;
 
 import android.content.Context;
 
+import androidx.annotation.NonNull;
+
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
+
 public class AzureWestUSStt extends AzureStt {
 
-    public AzureWestUSStt(Context context, String func) {
-        super(context, func);
+    public AzureWestUSStt(Context context, @NonNull ProcessorRuntimeConfig config) {
+        super(context, config);
     }
 
     @Override

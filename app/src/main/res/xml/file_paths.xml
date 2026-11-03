@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path
+        name="minutes_external_sessions"
+        path="MinutesSessions" />
+    <files-path
+        name="minutes_internal_sessions"
+        path="MinutesSessions" />
+    <external-files-path
+        name="logs_external"
+        path="logs" />
+    <files-path
+        name="logs_internal"
+        path="logs" />
+    <external-cache-path
+        name="logs_export_cache"
+        path="logs_export" />
+</paths>

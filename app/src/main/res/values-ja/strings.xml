@@ -23,6 +23,10 @@
     <string name="bt_state_connecting_init">初期化中…</string>
     <string name="bt_state_connecting_sync">同期中…</string>
 
+    <string name="how_to_connect_glasses">接続できませんか?</string>
+    <string name="dialog_title_how_to_connect_glasses">眼鏡の接続方法</string>
+    <string name="dialog_message_how_to_connect_glasses">• 眼鏡がケースに入っている可能性があります。装着してから再度接続してください\n• 充電切れの可能性があります。充電してから再度お試しください\n• どうしても接続できない場合は、デバイスを削除し、スマホのシステムBluetoothをオフ/オンしてから、デバイスを再接続してください</string>
+
     <string name="btn_search">検索します</string>
     <string name="btn_searching">捜索中…</string>
 
@@ -56,6 +60,8 @@
     <string name="tips_stt_err_key_empty">Failed to connect to service (4003). Please report this issue via \'User Feedback\'.</string>
     <string name="tips_stt_err_key_parser">Failed to connect to service (4004). Please report this issue via \'User Feedback\'.</string>
     <string name="tips_stt_err_unknown">Unknown error occurred. Please try again.</string>
+    <string name="tips_device_screen_off_blocked">The glasses screen is off. Please wake it up before trying again.</string>
+    <string name="tips_device_guide_step_mismatch">先に眼鏡で初心者ガイドを完了してください</string>
 
     <string name="tips_stt_err_loading">Service Loading...(%1$d/%2$d)</string>
 
@@ -124,6 +130,8 @@
     <string name="summery_touchpad">Operate the glasses through the touch area on the temple</string>
     <string name="title_idle_detection">Idle Sleep</string>
     <string name="summery_idle_detection">Automatically enter sleep mode when device left idle</string>
+    <string name="title_imu_double_tap">ダブルタップで画面ON/OFF</string>
+    <string name="summery_imu_double_tap">右つるの先端をダブルタップで画面の点灯/消灯を切り替え</string>
 
     <string name="title_font">フォント設定</string>
     <string name="title_font_small">小さい</string>
@@ -175,6 +183,15 @@
 
     <string name="func_stt">転写します</string>
     <string name="func_trans">翻訳</string>
+    <string name="func_mutual">相互翻訳</string>
+    <string name="translate_mutual_tip_title">相互翻訳モードについて</string>
+    <string name="translate_mutual_tip_message">開始後、左右で話者を区別します</string>
+    <string name="translate_mutual_tip_confirm">分かりました</string>
+    <string name="translate_mutual_tip_dont_show_again">次回から表示しない</string>
+    <string name="translate_mutual_tip_other_label">相手</string>
+    <string name="translate_mutual_tip_self_label">自分</string>
+    <string name="translate_mutual_tip_other_sample">Hello, nice to meet you</string>
+    <string name="translate_mutual_tip_self_sample">はじめまして、よろしくお願いします</string>
     <string name="func_touch_panel">タッチパネル</string>
     <string name="func_nav">ナビゲーションします</string>
     <string name="func_prompter_legacy">プレゼンテーター(Legacy)</string>
@@ -211,6 +228,16 @@
     <string name="prompter_removing_remote">Removing from device...</string>
     <string name="prompter_removed_remote">Removed from device: %1$s</string>
     <string name="prompter_remove_remote_failed">Failed to remove device file</string>
+    <string name="prompter_btn_clear_remote">Glasses Storage</string>
+    <string name="prompter_btn_delete">Delete</string>
+    <string name="prompter_clear_remote_question">All prompter files on the glasses will be removed. Documents on this phone will be kept. Delete?</string>
+    <string name="prompter_rom_usage_format">Glasses storage: used %1$s / total %2$s</string>
+    <string name="prompter_rom_usage_unavailable">Unable to read glasses storage</string>
+    <string name="prompter_clear_remote_empty">No prompter files on the glasses</string>
+    <string name="prompter_remote_files_size">Prompter files total: %1$s</string>
+    <string name="prompter_clearing_remote">Clearing files on glasses...</string>
+    <string name="prompter_clear_remote_success">Glasses prompter files cleared</string>
+    <string name="prompter_clear_remote_failed">Failed to clear glasses files</string>
     <string name="prompter_keep_editing_message">Save changes?</string>
     <string name="prompter_loading">Loading...</string>
     <string name="prompter_service_not_ready">Service not ready</string>
@@ -247,6 +274,7 @@
     <string name="prompter_mode_auto">Auto</string>
     <string name="prompter_mode_placeholder_tip">This area will show settings for the selected mode.</string>
     <string name="prompter_mode_auto_speed_title">Auto speed</string>
+    <string name="prompter_auto_speed_label">%1$d字/分</string>
     <string name="prompter_doc_running_label">Prompting</string>
 
     <string name="prompter_init_tip">提词器是一款实用的辅助工具，在您演讲、录制视频或直播过程中，为用户提供实时滚动显示的文稿内容，帮助用户更好地记忆和表达。\n通过导入手机中存储的TXT格式文档，提词器能够展示预先准备好的题词内容，用户只需跟随屏幕上的文字进行朗读，即可避免忘词或重复，确保演出的流畅性和准确性，轻松实现高效演讲。</string>
@@ -357,7 +385,7 @@
     <string name="permission_dialog_stt_title">Enable ‘Microphone‘ Permission</string>
     <string name="permission_dialog_stt_content">Allow app to use Microphone for recording audio, and retry.</string>
     <string name="permission_dialog_map_title">Enable ‘Location’ Permissions</string>
-    <string name="permission_dialog_map_content">Used for positioning and navigation.</string>
+    <string name="permission_dialog_map_content">Used for positioning and navigation.\n\n1. Please set the location permission to “Allow all the time”\n2. And turn on “Use precise location”</string>
     <string name="permission_dialog_prompter_title">Enable ‘Access Files’ Permissions</string>
     <string name="permission_dialog_prompter_content">Used for accessing and importing prompter files.</string>
     <string name="permission_dialog_reader_title">Enable ‘Access Files’ Permissions</string>
@@ -442,14 +470,42 @@
     <string name="title_app_settings_write_ble_name">ブルネーム</string>
     <string name="title_app_settings_write_ble_mac">ブルマック</string>
     <string name="title_app_settings_log">会話ログ</string>
+    <string name="title_app_settings_log_manager">ログ管理</string>
     <string name="title_app_settings_azure">Azure Test</string>
     <string name="title_app_settings_ota">OTA</string>
+
+    <string name="log_manager_state_recording">\u25CF 記録中</string>
+    <string name="log_manager_state_stopped">\u25CB 停止中</string>
+    <string name="title_log_manager">ログ管理</string>
+    <string name="btn_start_log">開始</string>
+    <string name="btn_stop_log">停止</string>
+    <string name="btn_clear_log">クリア</string>
+    <string name="btn_share_selected">選択したものを共有(%1$d)</string>
+    <string name="log_manager_empty">ログ記録がありません</string>
+    <string name="log_manager_toast_already_recording">記録は既に進行中です</string>
+    <string name="log_manager_toast_started">ログ記録を開始しました</string>
+    <string name="log_manager_toast_stopped">ログ記録を停止しました</string>
+    <string name="log_manager_toast_cleared">すべてのログをクリアしました</string>
+    <string name="log_manager_toast_no_selection">共有するログを選択してください</string>
+    <string name="log_manager_dialog_clear_title">すべてのログをクリアしますか?</string>
+    <string name="log_manager_dialog_clear_message">この操作は取り消せません。すべてのログセッションをクリアしてもよろしいですか?</string>
+    <string name="log_manager_session_status_recording">記録中</string>
+    <string name="log_manager_session_status_stopped">停止済み</string>
+    <string name="log_manager_session_status_crashed">クラッシュ</string>
+    <string name="log_manager_session_status_anr">ANR</string>
+    <string name="log_manager_session_status_killed">プロセス強制終了</string>
+    <string name="log_manager_readme_title">========== SmartGlasses ログエクスポート ==========</string>
+    <string name="log_manager_readme_generated_at">エクスポート時間：%1$s</string>
+    <string name="log_manager_readme_sessions">含まれるセッション：%1$d 個</string>
+    <string name="log_manager_toast_share_preparing">共有ファイルを準備中…</string>
+    <string name="log_manager_toast_share_failed">共有に失敗しました。もう一度お試しください</string>
 
     <string name="ota_check_updates">更新をチェックします</string>
     <string name="ota_start_upgrade">アップグレードを始めます</string>
     <string name="ota_upgrading">アップグレード中…</string>
     <string name="ota_start_download">Start Download</string>
     <string name="ota_downloading">Downloading…</string>
+    <string name="ota_progress_downloading_format">アップグレードパッケージをダウンロード中… %1$d%%</string>
     <string name="ota_found_new">New version found</string>
     <string name="ota_btn_new">Go</string>
     <string name="ota_ignore">無視</string>
@@ -610,6 +666,8 @@
     <string name="ota_dialog_scan_case_title">ケースを検索</string>
     <string name="ota_dialog_rescan">再検索</string>
     <string name="ota_dialog_connect">接続</string>
+    <string name="ota_dialog_scanning_hint">検索中...</string>
+    <string name="ota_dialog_no_case_found">デバイスが見つかりません</string>
     <string name="ota_dialog_reselect_case_title">ケースを再選択</string>
     <string name="ota_dialog_reselect_case_message">現在のケース接続が切断され、再検索されます。再選択後はアップグレードパッケージを再アップロードする必要があります。</string>
     <string name="ota_dialog_reselect_case_positive">再選択</string>
@@ -656,4 +714,17 @@
     <string name="ota_progress_case_connect_failed_format">ケース接続に失敗しました: %1$s\nアップグレードを再開し、ケースを再度選択してください。</string>
     <string name="ota_progress_case_info_read_failed_format">ケース情報の読み取りに失敗しました: %1$s\nアップグレードを再開し、ケースを再度選択してください。</string>
     <string name="ota_progress_local_upgrade">ローカルアップグレード</string>
+    <string name="ota_progress_keep_hint">アップグレード中は、このページから離れず、画面をオフにしないでください。</string>
+
+    <string name="permission_guide_title">権限を有効化してシームレスな接続を体験</string>
+    <string name="permission_guide_subtitle">以下の実行時権限を有効にしてください。有効にしないと接続の安定性に影響するか、眼鏡が正常に動作しない場合があります</string>
+    <string name="permission_guide_item_notification">通知権限を許可</string>
+    <string name="permission_guide_item_background">バックグラウンド実行権限を許可</string>
+    <string name="permission_guide_item_notification_access">通知アクセス権限</string>
+    <string name="permission_guide_item_location">位置情報権限</string>
+    <string name="permission_guide_btn_granted">有効済み</string>
+    <string name="permission_guide_btn_enable">有効にする</string>
+
+    <string name="tips_navi_load_failed_format">ナビの読み込みに失敗しました：%1$s</string>
+    <string name="tips_navi_load_starting">ナビを読み込み中…</string>
 </resources>

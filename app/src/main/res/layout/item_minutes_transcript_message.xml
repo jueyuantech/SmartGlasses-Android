@@ -6,6 +6,6 @@
     android:background="@drawable/bg_btn_func_switch"
     android:paddingHorizontal="14dp"
     android:paddingVertical="8dp"
-    android:textColor="@android:color/black"
+    android:textColor="@color/title_color_dark"
     android:textSize="16sp"
     android:lineSpacingExtra="0dp" />

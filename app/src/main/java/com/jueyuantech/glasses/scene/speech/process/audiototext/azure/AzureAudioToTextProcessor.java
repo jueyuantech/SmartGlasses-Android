@@ -203,23 +203,25 @@ public final class AzureAudioToTextProcessor implements AudioToTextProcessor {
     @NonNull
     private String resolveSpeechRecognitionLanguage() {
         String sourceVendorTag = runtimeConfig.getSourceVendorTag();
-        if (TextUtils.isEmpty(sourceVendorTag) || nodeSpec.getTaskType() != AudioToTextTaskType.TRANSLATE) {
-            return sourceVendorTag == null ? "" : sourceVendorTag;
+        if (TextUtils.isEmpty(sourceVendorTag)) {
+            return "";
         }
-        if ("zh-Hans".equalsIgnoreCase(sourceVendorTag)) {
-            return "zh-CN";
-        }
-        if ("zh-Hant".equalsIgnoreCase(sourceVendorTag)) {
-            return "zh-TW";
-        }
-        if ("en".equalsIgnoreCase(sourceVendorTag)) {
-            return "en-US";
-        }
-        if ("ja".equalsIgnoreCase(sourceVendorTag)) {
-            return "ja-JP";
-        }
-        if ("ko".equalsIgnoreCase(sourceVendorTag)) {
-            return "ko-KR";
+        if (nodeSpec.getTaskType() == AudioToTextTaskType.TRANSLATE) {
+            if ("zh-Hans".equalsIgnoreCase(sourceVendorTag)) {
+                return "zh-CN";
+            }
+            if ("zh-Hant".equalsIgnoreCase(sourceVendorTag)) {
+                return "zh-TW";
+            }
+            if ("en".equalsIgnoreCase(sourceVendorTag)) {
+                return "en-US";
+            }
+            if ("ja".equalsIgnoreCase(sourceVendorTag)) {
+                return "ja-JP";
+            }
+            if ("ko".equalsIgnoreCase(sourceVendorTag)) {
+                return "ko-KR";
+            }
         }
         return sourceVendorTag;
     }

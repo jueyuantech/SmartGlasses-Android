@@ -313,10 +313,14 @@ public class DBHelper extends SQLiteOpenHelper {
     }
 
     public int completeSession(long sessionId, long startTime, long endTime, int state) {
+        return completeSession(sessionId, startTime, endTime, Math.max(0L, endTime - startTime), state);
+    }
+
+    public int completeSession(long sessionId, long startTime, long endTime, long durationMs, int state) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put(Constant.SessionEntry.COLUMN_NAME_END_TIME, endTime);
-        values.put(Constant.SessionEntry.COLUMN_NAME_DURATION, Math.max(0L, endTime - startTime));
+        values.put(Constant.SessionEntry.COLUMN_NAME_DURATION, Math.max(0L, durationMs));
         values.put(Constant.SessionEntry.COLUMN_NAME_STATE, state);
         values.put(Constant.SessionEntry.COLUMN_NAME_UPDATE_TIME, System.currentTimeMillis());
         return db.update(

@@ -13,6 +13,7 @@ public final class FAErrorCodes {
     public static final int BIZ_UNKNOWN_ERROR = 2003;
     public static final int BIZ_UNSUPPORTED = 2004;
     public static final int BIZ_NOT_READY = 2005;
+    public static final int BIZ_GUIDE_STEP_MISMATCH = 19;
 
     private FAErrorCodes() {
     }

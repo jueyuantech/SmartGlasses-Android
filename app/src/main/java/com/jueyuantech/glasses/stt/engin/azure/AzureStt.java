@@ -1,17 +1,16 @@
 package com.jueyuantech.glasses.stt.engin.azure;
 
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSCRIBE;
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSLATE;
-
 import android.content.Context;
 import android.text.TextUtils;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
-import com.jueyuantech.glasses.bean.LanguageTag;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
 import com.jueyuantech.glasses.stt.engin.SttEngine;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.microsoft.cognitiveservices.speech.CancellationReason;
@@ -63,48 +62,20 @@ public class AzureStt extends SttEngine {
 
     private Context mContext;
 
-    public AzureStt(Context context, String func) {
+    public AzureStt(Context context, @NonNull ProcessorRuntimeConfig config) {
         mContext = context;
 
-        isTrans = STT_FUNC_TRANSLATE.equals(func);
+        String processorId = config.getProcessorId();
+        isTrans = processorId != null && processorId.contains("translate");
 
         if (isTrans) {
-            LanguageTag translateSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSLATE
-            );
-            if (null != translateSource) {
-                translateSourceKey = translateSource.getTag();
-                setSourceLanguageHint(translateSource.getTitle());
-
-                if ("zh-Hans".equals(translateSourceKey)) {
-                    transcribeSourceKey = "zh-CN";
-                } else if ("en".equals(translateSourceKey)) {
-                    transcribeSourceKey = "en-US";
-                } else if ("ja".equals(translateSourceKey)) {
-                    transcribeSourceKey = "ja-JP";
-                }
-
-                LanguageTag translateTarget = SttConfigManager.getInstance().getTargetLanTag(
-                        SttConfigManager.getInstance().getEngine(),
-                        STT_FUNC_TRANSLATE,
-                        translateSource.getTag()
-                );
-                if (null != translateTarget) {
-                    translateTargetKey = translateTarget.getTag();
-                    setTargetLanguageHint(translateTarget.getTitle());
-                }
-            }
+            translateSourceKey = config.getSourceVendorTag() != null ? config.getSourceVendorTag() : "";
+            translateTargetKey = config.getTargetVendorTag() != null ? config.getTargetVendorTag() : "";
         } else {
-            LanguageTag transcribeSource = SttConfigManager.getInstance().getSourceLanTag(
-                    SttConfigManager.getInstance().getEngine(),
-                    STT_FUNC_TRANSCRIBE
-            );
-            if (null != transcribeSource) {
-                transcribeSourceKey = transcribeSource.getTag();
-                setSourceLanguageHint(transcribeSource.getTitle());
-            }
+            transcribeSourceKey = config.getSourceVendorTag() != null ? config.getSourceVendorTag() : "";
         }
+
+        applyLanguageHintsFromConfig(context, config);
     }
 
     @Override

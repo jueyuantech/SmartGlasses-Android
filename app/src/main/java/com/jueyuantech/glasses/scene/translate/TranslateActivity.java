@@ -1,10 +1,8 @@
 package com.jueyuantech.glasses.scene.translate;
 
 import static com.jueyuantech.glasses.common.Constants.MMKV_TRANSLATE_BIZ_MODE_KEY;
+import static com.jueyuantech.glasses.common.Constants.MMKV_TRANSLATE_MUTUAL_TIP_SUPPRESSED_KEY;
 import static com.jueyuantech.glasses.common.Constants.MMKV_TRANS_SHOW_WEARER_KEY;
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_DEFAULT;
-import static com.jueyuantech.glasses.common.Constants.STT_FUNC_TRANSLATE;
-import static com.jueyuantech.glasses.common.Constants.TRANS_SHOW_WEARER_ENABLED;
 
 import android.Manifest;
 import android.content.Intent;
@@ -12,6 +10,7 @@ import android.content.pm.PackageManager;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.AppCompatCheckBox;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -20,21 +19,27 @@ import androidx.recyclerview.widget.SimpleItemAnimator;
 
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.jueyuantech.glasses.FuncConfigFragment;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.adapter.ChatAdapter;
-import com.jueyuantech.glasses.bean.LanguageTag;
 import com.jueyuantech.glasses.bean.ChatMessageBean;
 import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
+import com.jueyuantech.glasses.scene.speech.config.ProcessorRuntimeConfig;
+import com.jueyuantech.glasses.scene.speech.config.SpeechConfigFacade;
+import com.jueyuantech.glasses.scene.speech.config.catalog.CapabilityRegistry;
+import com.jueyuantech.glasses.scene.speech.config.catalog.LanguageInfo;
+import com.jueyuantech.glasses.scene.speech.config.store.SpeechSelectionStore;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneController;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneFeatures;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneMessage;
@@ -42,8 +47,10 @@ import com.jueyuantech.glasses.scene.sttcore.SttSceneSnapshot;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneStore;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneUpdate;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneValues;
+import com.jueyuantech.glasses.scene.speech.config.ui.SpeechLanguageConfigFragment;
 import com.jueyuantech.glasses.scene.sttcore.SttSettingsFragment;
-import com.jueyuantech.glasses.stt.SttConfigManager;
+import com.jueyuantech.glasses.util.AccumulatedDurationTracker;
+import com.jueyuantech.glasses.util.DurationFormatter;
 import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.venussdk.VNCommon;
@@ -60,7 +67,6 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
     private static final int ACTION_PENDING_START = 1;
     private static final int ACTION_PENDING_STOP = 2;
 
-    private final TranslateDebugGate.TapCounter debugTapCounter = new TranslateDebugGate.TapCounter();
     private ImageView mBackIv;
     private ImageView mViewListIv;
     private ImageView mSettingsIv;
@@ -73,15 +79,39 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
     private View mLanguageSelectRow;
     private TextView mToggleBtn;
     private TextView mStopBtn;
+    private TextView mDurationTv;
     private RecyclerView mChatRcv;
     private LinearLayoutManager mChatLayoutManager;
 
     private final List<ChatMessageBean> messageBeen = new ArrayList<>();
     private ChatAdapter mChatAdapter;
-    private String func = STT_FUNC_TRANSLATE;
+    private String func = Constants.STT_FUNC_TRANSLATE;
     private String bizMode = SttSceneValues.MODE_DEFAULT_TRANSLATE;
     private int venusApp = VNConstant.View.TRANSLATE;
     private int actionPendingState = ACTION_PENDING_NONE;
+
+    private final Handler durationTickHandler = new Handler(Looper.getMainLooper());
+    private static final long DURATION_TICK_MS = 1000L;
+    private static final long DURATION_HIDE_AFTER_STOP_MS = 3000L;
+
+    private final Runnable durationTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (mDurationTv != null) {
+                mDurationTv.setText(DurationFormatter.formatAuto(SttSceneStore.getInstance().getElapsedMs()));
+            }
+            durationTickHandler.postDelayed(this, DURATION_TICK_MS);
+        }
+    };
+
+    private final Runnable hideDurationRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (mDurationTv != null) {
+                mDurationTv.setVisibility(View.GONE);
+            }
+        }
+    };
 
     private final SttSceneStore.UpdateListener sceneUpdateListener = new SttSceneStore.UpdateListener() {
         @Override
@@ -107,7 +137,6 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
         mSettingsIv = findViewById(R.id.iv_help);
         mSettingsIv.setOnClickListener(this);
         mTitleTv = findViewById(R.id.tv_title);
-        mTitleTv.setOnClickListener(this);
         mCurrentConfigRow = findViewById(R.id.rl_current_config);
         mFuncSwitchRow = findViewById(R.id.ll_func_switch);
         mFuncTranslateTv = findViewById(R.id.tv_func_translate);
@@ -127,6 +156,7 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
         mChatLayoutManager = new LinearLayoutManager(this);
         mChatRcv.setLayoutManager(mChatLayoutManager);
         mChatRcv.setAdapter(mChatAdapter);
+        mDurationTv = findViewById(R.id.tv_duration);
         mToggleBtn = findViewById(R.id.tv_action_toggle);
         mToggleBtn.setOnClickListener(this);
         mStopBtn = findViewById(R.id.tv_action_stop);
@@ -148,6 +178,8 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
 
     @Override
     protected void onDestroy() {
+        durationTickHandler.removeCallbacks(durationTickRunnable);
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
         super.onDestroy();
     }
 
@@ -158,8 +190,6 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
             onBackPressed();
         } else if (id == R.id.iv_view_list) {
             toSessionListAct();
-        } else if (id == R.id.tv_title) {
-            handleDebugTitleTap();
         } else if (id == R.id.iv_help) {
             if (isOwnSceneEntered(SttSceneController.getSnapshot())) {
                 ToastUtil.toast(this, R.string.tips_stt_running);
@@ -171,17 +201,13 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
                 ToastUtil.toast(this, R.string.tips_stt_running);
                 return;
             }
-            bizMode = SttSceneValues.MODE_SINGLE;
-            syncBizModeSettings();
-            updateConfigSummary();
+            applySingleModeSelection();
         } else if (id == R.id.tv_func_mutual) {
             if (isOwnSceneEntered(SttSceneController.getSnapshot())) {
                 ToastUtil.toast(this, R.string.tips_stt_running);
                 return;
             }
-            bizMode = SttSceneValues.MODE_DUAL;
-            syncBizModeSettings();
-            updateConfigSummary();
+            handleMutualModeSelection();
         } else if (id == R.id.ll_language_select) {
             if (isOwnSceneEntered(SttSceneController.getSnapshot())) {
                 ToastUtil.toast(this, R.string.tips_stt_running);
@@ -196,10 +222,9 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void initFunc(Intent intent) {
-        func = STT_FUNC_TRANSLATE;
+        func = Constants.STT_FUNC_TRANSLATE;
         venusApp = VNConstant.View.TRANSLATE;
         bizMode = isH6Model() ? readPersistedBizMode() : SttSceneValues.MODE_SINGLE;
-        SttConfigManager.getInstance().setFunc(STT_FUNC_TRANSLATE);
         syncBizModeSettings();
     }
 
@@ -208,11 +233,8 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void renderScreen(@NonNull SttSceneSnapshot snapshot) {
-        String configFunc = STT_FUNC_TRANSLATE;
+        String configFunc = Constants.STT_FUNC_TRANSLATE;
         boolean ownSceneEntered = isOwnSceneEntered(snapshot);
-        if (!ownSceneEntered) {
-            SttConfigManager.getInstance().setFunc(STT_FUNC_TRANSLATE);
-        }
 
         String snapshotFunc = snapshot.getFunc();
         if (ownSceneEntered && snapshotFunc != null && !snapshotFunc.isEmpty()) {
@@ -220,8 +242,8 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
         } else {
             func = configFunc;
         }
-        if (!STT_FUNC_TRANSLATE.equals(func)) {
-            func = STT_FUNC_TRANSLATE;
+        if (!Constants.STT_FUNC_TRANSLATE.equals(func)) {
+            func = Constants.STT_FUNC_TRANSLATE;
         }
         String snapshotBizMode = snapshot.getMode();
         if (!isH6Model()) {
@@ -234,8 +256,33 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
         syncBizModeSettings();
         venusApp = VNConstant.View.TRANSLATE;
         updateConfigSummary();
+        syncDurationUiForSnapshot(snapshot);
         updateActionState(snapshot);
         syncMessagesFromSnapshot(snapshot, true);
+    }
+
+    private void syncDurationUiForSnapshot(@NonNull SttSceneSnapshot snapshot) {
+        boolean ownScene = isOwnSceneEntered(snapshot);
+        stopDurationTick();
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
+        if (mDurationTv == null) {
+            return;
+        }
+        if (!ownScene) {
+            mDurationTv.setVisibility(View.GONE);
+            return;
+        }
+        int state = snapshot.getState();
+        if (state == SttSceneSnapshot.STATE_STARTED) {
+            refreshDurationTextOnce();
+            mDurationTv.setVisibility(View.VISIBLE);
+            scheduleDurationTick();
+        } else if (state == SttSceneSnapshot.STATE_PAUSED) {
+            refreshDurationTextOnce();
+            mDurationTv.setVisibility(View.VISIBLE);
+        } else {
+            mDurationTv.setVisibility(View.GONE);
+        }
     }
 
     private void syncMessagesFromSnapshot(@NonNull SttSceneSnapshot snapshot, boolean forceScrollToBottom) {
@@ -266,6 +313,7 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
                 break;
             case SttSceneUpdate.TYPE_STATE_CHANGED:
                 if (update.getSnapshot() != null) {
+                    applySceneStateTransitionForDuration(update.getSnapshot());
                     updateActionState(update.getSnapshot());
                 }
                 break;
@@ -278,6 +326,66 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
             default:
                 break;
         }
+    }
+
+    private void applySceneStateTransitionForDuration(@NonNull SttSceneSnapshot snapshot) {
+        int state = snapshot.getState();
+        boolean ownScene = isOwnSceneEntered(snapshot);
+        if (!ownScene) {
+            stopDurationTick();
+            durationTickHandler.removeCallbacks(hideDurationRunnable);
+            if (mDurationTv != null) {
+                mDurationTv.setVisibility(View.GONE);
+            }
+            return;
+        }
+        switch (state) {
+            case SttSceneSnapshot.STATE_STARTED:
+                refreshDurationTextOnce();
+                showDurationVisible();
+                scheduleDurationTick();
+                break;
+            case SttSceneSnapshot.STATE_PAUSED:
+                stopDurationTick();
+                refreshDurationTextOnce();
+                break;
+            case SttSceneSnapshot.STATE_STOPPED:
+                stopDurationTick();
+                refreshDurationTextOnce();
+                scheduleHideDurationAfterStop();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void showDurationVisible() {
+        if (mDurationTv == null) {
+            return;
+        }
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
+        mDurationTv.setVisibility(View.VISIBLE);
+    }
+
+    private void stopDurationTick() {
+        durationTickHandler.removeCallbacks(durationTickRunnable);
+    }
+
+    private void scheduleDurationTick() {
+        stopDurationTick();
+        durationTickHandler.postDelayed(durationTickRunnable, DURATION_TICK_MS);
+    }
+
+    private void refreshDurationTextOnce() {
+        if (mDurationTv == null) {
+            return;
+        }
+        mDurationTv.setText(DurationFormatter.formatAuto(SttSceneStore.getInstance().getElapsedMs()));
+    }
+
+    private void scheduleHideDurationAfterStop() {
+        durationTickHandler.removeCallbacks(hideDurationRunnable);
+        durationTickHandler.postDelayed(hideDurationRunnable, DURATION_HIDE_AFTER_STOP_MS);
     }
 
     private void applyMessageInsert(@NonNull SttSceneUpdate update) {
@@ -482,8 +590,7 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void updateConfigSummary() {
-        SttConfigManager configManager = SttConfigManager.getInstance();
-        String currentFunc = STT_FUNC_TRANSLATE;
+        String currentFunc = Constants.STT_FUNC_TRANSLATE;
         venusApp = VNConstant.View.TRANSLATE;
         updateTitle(currentFunc);
         if (mFuncTranslateTv != null && mFuncMutualTv != null) {
@@ -496,29 +603,33 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
             }
         }
 
-        String engine = configManager.getEngine();
-        LanguageTag sourceTag = configManager.getSourceLanTag(engine, currentFunc);
-        LanguageTag targetTag = configManager.getTargetLanTag(
-                engine,
-                currentFunc,
-                sourceTag == null ? "" : sourceTag.getTag()
-        );
-        if (sourceTag == null || targetTag == null) {
+        String processorId = SpeechSelectionStore.getCurrentProcessorId(SttSceneValues.OWNER_TRANSLATE);
+        ProcessorRuntimeConfig config = SpeechConfigFacade.getInstance(this).resolveProcessorConfig(processorId);
+        String sourceTitle = null;
+        String targetTitle = null;
+        if (config.getSourceLanguageId() != null) {
+            LanguageInfo srcInfo = CapabilityRegistry.findLanguage(this, config.getSourceLanguageId());
+            if (srcInfo != null) {
+                sourceTitle = srcInfo.getTitle();
+            }
+        }
+        if (config.getTargetLanguageId() != null) {
+            LanguageInfo tgtInfo = CapabilityRegistry.findLanguage(this, config.getTargetLanguageId());
+            if (tgtInfo != null) {
+                targetTitle = tgtInfo.getTitle();
+            }
+        }
+        mCurrentLanguageTv.setTextDirection(View.TEXT_DIRECTION_LTR);
+        mCurrentLanguageTv.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        if (sourceTitle == null || targetTitle == null) {
             mCurrentLanguageTv.setText(R.string.tips_coming);
         } else {
-            mCurrentLanguageTv.setText(sourceTag.getTitle() + " -> " + targetTag.getTitle());
+            final char LRI = '\u2066';
+            final char PDI = '\u2069';
+            mCurrentLanguageTv.setText(
+                    LRI + sourceTitle + PDI + " -> " + LRI + targetTitle + PDI
+            );
         }
-    }
-
-    private void handleDebugTitleTap() {
-        if (!debugTapCounter.onTap()) {
-            return;
-        }
-        boolean enabled = TranslateDebugGate.toggle();
-        ToastUtil.toast(
-                this,
-                enabled ? R.string.translate_debug_enabled : R.string.translate_debug_disabled
-        );
     }
 
     private boolean isOwnSceneEntered(@NonNull SttSceneSnapshot snapshot) {
@@ -593,10 +704,10 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
                 this,
                 blockingViewId,
                 this::startSceneEntry,
-                msg -> runOnUiThread(() -> {
+                (code, msg) -> runOnUiThread(() -> {
                     actionPendingState = ACTION_PENDING_NONE;
                     updateActionStateWithoutPauseResume(SttSceneController.getSnapshot(), false, false);
-                    showSetViewFailure(msg);
+                    showSetViewFailure(code, msg);
                 })
         );
     }
@@ -617,8 +728,7 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_REQUEST_CODE_STT);
             return;
         }
-        func = STT_FUNC_TRANSLATE;
-        SttConfigManager.getInstance().setFunc(STT_FUNC_TRANSLATE);
+        func = Constants.STT_FUNC_TRANSLATE;
         syncBizModeSettings();
         updateConfigSummary();
         final int targetView = venusApp;
@@ -637,7 +747,7 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
                 runOnUiThread(() -> {
                     actionPendingState = ACTION_PENDING_NONE;
                     updateActionStateWithoutPauseResume(SttSceneController.getSnapshot(), false, false);
-                    showSetViewFailure(msg);
+                    showSetViewFailure(code, msg);
                 });
             }
         });
@@ -666,7 +776,7 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
                                     isOwnSceneEntered(SttSceneController.getSnapshot()),
                                     false
                             );
-                            showSetViewFailure(msg);
+                            showSetViewFailure(code, msg);
                         });
                     }
                 });
@@ -676,8 +786,8 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
         }
     }
 
-    private void showSetViewFailure(String msg) {
-        UserPromptHelper.showSetViewFailure(this, "translate.setView", -1, msg);
+    private void showSetViewFailure(int code, String msg) {
+        UserPromptHelper.showSetViewFailure(this, "translate.setView", code, msg);
     }
 
     private void exitLocalOnly() {
@@ -747,7 +857,7 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
         if (ownerId != null && !ownerId.isEmpty()) {
             return SttSceneValues.OWNER_TRANSLATE.equals(ownerId);
         }
-        return STT_FUNC_TRANSLATE.equals(snapshot.getFunc());
+        return Constants.STT_FUNC_TRANSLATE.equals(snapshot.getFunc());
     }
 
     private int resolveBlockingViewId(@NonNull SttSceneSnapshot snapshot) {
@@ -767,25 +877,74 @@ public class TranslateActivity extends AppCompatActivity implements View.OnClick
     }
 
     private void showLanguageConfigDialog() {
-        FuncConfigFragment funcConfigFragment = new FuncConfigFragment();
-        Bundle args = new Bundle();
-        args.putBoolean(FuncConfigFragment.ARG_SHOW_FUNC_SWITCH, false);
-        funcConfigFragment.setArguments(args);
-        funcConfigFragment.setListener(new FuncConfigFragment.Listener() {
+        SpeechLanguageConfigFragment fragment =
+                SpeechLanguageConfigFragment.newInstance(SttSceneValues.OWNER_TRANSLATE);
+        fragment.setListener(new SpeechLanguageConfigFragment.Listener() {
             @Override
             public void onDestroyView() {
                 renderScreen(SttSceneController.getSnapshot());
             }
         });
-        funcConfigFragment.show(getSupportFragmentManager(), "translateLanguageConfig");
+        fragment.show(getSupportFragmentManager(), "translateLanguageConfig");
+    }
+
+    private void applySingleModeSelection() {
+        if (SttSceneValues.MODE_SINGLE.equals(bizMode)) {
+            return;
+        }
+        bizMode = SttSceneValues.MODE_SINGLE;
+        syncBizModeSettings();
+        updateConfigSummary();
+    }
+
+    private void handleMutualModeSelection() {
+        if (SttSceneValues.MODE_DUAL.equals(bizMode)) {
+            return;
+        }
+        boolean shouldShowIntro = shouldShowMutualModeIntro();
+        applyMutualModeSelection();
+        if (shouldShowIntro) {
+            showMutualModeIntroDialog();
+        }
+    }
+
+    private void applyMutualModeSelection() {
+        bizMode = SttSceneValues.MODE_DUAL;
+        syncBizModeSettings();
+        updateConfigSummary();
+    }
+
+    private boolean shouldShowMutualModeIntro() {
+        return isH6Model() && !MmkvUtil.decodeBoolean(MMKV_TRANSLATE_MUTUAL_TIP_SUPPRESSED_KEY);
+    }
+
+    private void showMutualModeIntroDialog() {
+        View dialogView = LayoutInflater.from(this)
+                .inflate(R.layout.dialog_translate_mutual_mode_intro, null, false);
+        AppCompatCheckBox dontShowAgainView = dialogView.findViewById(R.id.cb_dont_show_again);
+        AlertDialog alertDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.translate_mutual_tip_title)
+                .setMessage(R.string.translate_mutual_tip_message)
+                .setView(dialogView)
+                .setPositiveButton(R.string.translate_mutual_tip_confirm, (dialog, which) -> {
+                    if (dontShowAgainView.isChecked()) {
+                        MmkvUtil.encode(MMKV_TRANSLATE_MUTUAL_TIP_SUPPRESSED_KEY, true);
+                    }
+                })
+                .create();
+        alertDialog.setCancelable(false);
+        alertDialog.setCanceledOnTouchOutside(false);
+        alertDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private void showSettingsDialog() {
-        SttSettingsFragment fragment = new SttSettingsFragment();
+        SttSettingsFragment fragment = SttSettingsFragment.newInstance(SttSceneValues.OWNER_TRANSLATE);
         fragment.setListener(new SttSettingsFragment.Listener() {
             @Override
             public void onSettingsChanged() {
                 renderScreen(SttSceneController.getSnapshot());
+                SttSceneController.reapplyDeviceConfig(TranslateActivity.this);
             }
         });
         fragment.show(getSupportFragmentManager(), "translateSettings");

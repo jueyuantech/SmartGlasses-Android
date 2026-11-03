@@ -29,6 +29,7 @@ import com.jueyuantech.glasses.adapter.ChatAdapter;
 import com.jueyuantech.glasses.bean.ChatMessageBean;
 import com.jueyuantech.glasses.bean.SpeechMessage;
 import com.jueyuantech.glasses.bean.SpeechSession;
+import com.jueyuantech.glasses.common.TestModeGate;
 import com.jueyuantech.glasses.db.DBHelper;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneValues;
 import com.jueyuantech.glasses.util.ToastUtil;
@@ -67,6 +68,7 @@ public class TranscribeSessionDetailActivity extends AppCompatActivity implement
     private TextView playbackCurrentTimeTv;
     private TextView playbackTotalDurationTv;
     private ImageView playPauseBtn;
+    private View debugPanel;
 
     private ChatAdapter chatAdapter;
     private AudioFileAdapter audioFileAdapter;
@@ -111,10 +113,8 @@ public class TranscribeSessionDetailActivity extends AppCompatActivity implement
         playPauseBtn.setOnClickListener(this);
         titleTv.setText(R.string.title_transcribe_session_detail);
 
-        View debugPanel = findViewById(R.id.panel_debug);
-        if (debugPanel != null) {
-            debugPanel.setVisibility(View.GONE);
-        }
+        debugPanel = findViewById(R.id.panel_debug);
+        updateDebugPanelVisibility();
 
         chatAdapter = new ChatAdapter(this, messageBeans);
         chatAdapter.setHasStableIds(true);
@@ -155,13 +155,27 @@ public class TranscribeSessionDetailActivity extends AppCompatActivity implement
             return;
         }
         sessionNameTv.setText(speechSession.getTitle());
-        sessionInfoTv.setText(getString(
-                R.string.translate_session_info_compact_format,
-                resolveModeTitle(speechSession),
-                Utils.getTimeStr(speechSession.getCreateDate()),
-                resolveAudioSourceTitle(speechSession.getAudioSource())
-        ));
+        String timeStr = Utils.getTimeStr(speechSession.getCreateDate());
+        if (TestModeGate.isEnabled()) {
+            sessionInfoTv.setText(getString(
+                    R.string.meta_format_transcribe_testmode,
+                    timeStr,
+                    resolveModeTitle(speechSession),
+                    resolveAudioSourceTitle(speechSession.getAudioSource())
+            ));
+        } else {
+            sessionInfoTv.setText(getString(
+                    R.string.meta_format_transcribe_normal,
+                    timeStr
+            ));
+        }
         audioPathTv.setText(getString(R.string.translate_session_audio_path_format, resolveAudioPath()));
+    }
+
+    private void updateDebugPanelVisibility() {
+        if (debugPanel != null) {
+            debugPanel.setVisibility(TestModeGate.isEnabled() ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void loadMessages() {

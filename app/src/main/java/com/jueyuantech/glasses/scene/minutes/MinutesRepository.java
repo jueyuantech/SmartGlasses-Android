@@ -69,15 +69,28 @@ public final class MinutesRepository {
     }
 
     public boolean deleteRecord(@NonNull MinutesRecord record) {
-        deleteAudioFile(record.getAudioFilePath());
+        deleteAudioAndDerivedFiles(record.getAudioFilePath());
         return dbHelper.deleteMinutesRecord(record.getId()) > 0;
     }
 
-    private void deleteAudioFile(@Nullable String audioFilePath) {
+    private void deleteAudioAndDerivedFiles(@Nullable String audioFilePath) {
         if (audioFilePath == null || audioFilePath.isEmpty()) {
             return;
         }
-        File file = new File(audioFilePath);
+        File pcmFile = new File(audioFilePath);
+        if (pcmFile.exists()) {
+            pcmFile.delete();
+        }
+        String pcmPath = pcmFile.getAbsolutePath();
+        if (pcmPath.endsWith(".pcm")) {
+            String basePath = pcmPath.substring(0, pcmPath.length() - 4);
+            deleteIfExists(basePath + ".wav");
+            deleteIfExists(basePath + ".txt");
+        }
+    }
+
+    private void deleteIfExists(@NonNull String filePath) {
+        File file = new File(filePath);
         if (file.exists()) {
             file.delete();
         }

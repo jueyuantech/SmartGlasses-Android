@@ -13,11 +13,13 @@ import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.appcompat.app.AlertDialog;
 
+import com.jytekai.floatair.device.core.FAErrorCodes;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
-import com.jueyuantech.venussdk.VNConstant;
+
+import static com.jueyuantech.glasses.common.Constants.DEVICE_MODEL_H6;
 
 public final class UserPromptHelper {
     private UserPromptHelper() {
@@ -48,13 +50,16 @@ public final class UserPromptHelper {
     }
 
     public static void showSetViewFailure(Context context, @Nullable String logTag, int code, @Nullable String rawMsg) {
-        if (DeviceManager.getInstance().getSysState() == VNConstant.SysState.SCREEN_OFF) {
-            ToastUtil.toast(context, R.string.tips_device_screen_off_blocked);
-            logWarn(logTag, code, rawMsg);
-            return;
-        }
         logWarn(logTag, code, rawMsg);
-        ToastUtil.toast(context, R.string.tips_remote_view_switch_failed);
+        ToastUtil.toast(context, resolveSetViewPromptResId(code));
+    }
+
+    @StringRes
+    private static int resolveSetViewPromptResId(int code) {
+        if (code == FAErrorCodes.BIZ_GUIDE_STEP_MISMATCH) {
+            return R.string.tips_device_guide_step_mismatch;
+        }
+        return R.string.tips_remote_view_switch_failed;
     }
 
     public static void showGenericFailure(Context context,
@@ -71,7 +76,7 @@ public final class UserPromptHelper {
             return;
         }
         WindowManager.LayoutParams lp = dialog.getWindow().getAttributes();
-        lp.width = activity.getWindowManager().getDefaultDisplay().getWidth() / 10 * 9;
+        lp.width = activity.getWindowManager().getDefaultDisplay().getWidth() / 10 * 8;
         lp.gravity = Gravity.CENTER;
         dialog.getWindow().setAttributes(lp);
     }
@@ -107,5 +112,35 @@ public final class UserPromptHelper {
     private static void logWarn(@Nullable String logTag, int code, @Nullable String rawMsg) {
         String tag = logTag == null ? "UserPrompt" : logTag;
         LogUtil.w(tag + " code=" + code + " rawMsg=" + rawMsg);
+    }
+
+    public static boolean shouldHandleSetViewError() {
+        return DeviceManager.getInstance().getBoundDeviceModel() == DEVICE_MODEL_H6;
+    }
+
+    @Nullable
+    public static com.jueyuantech.venussdk.cb.VNCommonCallBack<Void> createSetViewPromptCallback(
+            @NonNull android.app.Activity activity,
+            @NonNull String logTag) {
+        if (!shouldHandleSetViewError()) {
+            return null;
+        }
+        return new com.jueyuantech.venussdk.cb.VNCommonCallBack<Void>() {
+            @Override
+            public void onDelivered() {
+            }
+
+            @Override
+            public void onSuccess(Void unused) {
+            }
+
+            @Override
+            public void onError(int code, String msg) {
+                activity.runOnUiThread(() -> {
+                    showSetViewFailure(activity, logTag, code, msg);
+                    activity.finish();
+                });
+            }
+        };
     }
 }

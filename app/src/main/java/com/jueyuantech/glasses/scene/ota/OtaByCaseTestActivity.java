@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.Context;
@@ -19,10 +20,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelUuid;
 import android.text.TextUtils;
+import android.util.SparseArray;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -42,6 +46,7 @@ import com.jueyuantech.glasses.MyApplication;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.util.LogUtil;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -122,11 +127,23 @@ public class OtaByCaseTestActivity extends AppCompatActivity implements CaseOtaS
         @Override
         public void onScanResult(int callbackType, ScanResult result) {
             if (!scanning) return;
+            if (!isCaseAdvertised(result)) return;
             BluetoothDevice device = result.getDevice();
+            if (device == null) return;
             String address = device.getAddress();
-            if (!scannedDevices.stream().anyMatch(d -> TextUtils.equals(d.getAddress(), address))) {
-                scannedDevices.add(device);
+            if (!TextUtils.isEmpty(address)) {
+                for (BluetoothDevice scannedDevice : scannedDevices) {
+                    if (TextUtils.equals(scannedDevice.getAddress(), address)) {
+                        discoveredRssi.put(address, result.getRssi());
+                        BaseAdapter adapter = scanDialogAdapter;
+                        if (adapter != null) {
+                            mainHandler.post(adapter::notifyDataSetChanged);
+                        }
+                        return;
+                    }
+                }
             }
+            scannedDevices.add(device);
             discoveredRssi.put(address, result.getRssi());
             BaseAdapter adapter = scanDialogAdapter;
             if (adapter != null) {
@@ -602,46 +619,78 @@ public class OtaByCaseTestActivity extends AppCompatActivity implements CaseOtaS
         scannedDevices.clear();
         discoveredRssi.clear();
         dialogCheckedIndex = -1;
+        selectedDevice = null;
         final DevicesAdapter adapter = new DevicesAdapter();
         scanDialogAdapter = adapter;
-        ListView listView = new ListView(this);
-        listView.setAdapter(adapter);
-        listView.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-        listView.setDividerHeight(1);
-        listView.setOnItemClickListener((parent, view, position, id) -> {
-            if (position < 0 || position >= scannedDevices.size()) return;
-            dialogCheckedIndex = position;
-        });
         AlertDialog.Builder dialogBuilder = new AlertDialog.Builder(this);
         dialogBuilder.setTitle(R.string.ota_by_case_scanning);
-        dialogBuilder.setView(listView);
+        dialogBuilder.setAdapter(adapter, null);
         dialogBuilder.setNegativeButton(android.R.string.cancel, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
                 stopScanIfRunning();
             }
         });
+        dialogBuilder.setNeutralButton(R.string.ota_dialog_rescan, null);
         dialogBuilder.setPositiveButton(android.R.string.ok, null);
         dialogBuilder.setOnCancelListener(dialog -> stopScanIfRunning());
-        scanDialog = dialogBuilder.create();
-        scanDialog.setCancelable(true);
-        scanDialog.setCanceledOnTouchOutside(false);
-        scanDialog.setOnShowListener(dialog -> {
-            Button confirm = scanDialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            confirm.setOnClickListener(v -> {
-                int idx = dialogCheckedIndex;
-                if (idx < 0 || idx >= scannedDevices.size()) {
-                    showToast(getString(R.string.ota_by_case_select_device));
-                    return;
+        final AlertDialog dialog = dialogBuilder.create();
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+            @Override
+            public void onShow(DialogInterface dialogInterface) {
+                Button neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                if (neutral != null) {
+                    neutral.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            restartScanInDialog();
+                        }
+                    });
                 }
-                selectedDevice = scannedDevices.get(idx);
-                updateSelectedDeviceText();
-                stopScanIfRunning();
-            });
+                Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                positive.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        int idx = dialogCheckedIndex;
+                        if (idx < 0 || idx >= scannedDevices.size()) {
+                            showToast(getString(R.string.ota_by_case_select_device));
+                            return;
+                        }
+                        selectedDevice = scannedDevices.get(idx);
+                        updateSelectedDeviceText();
+                        stopScanIfRunning();
+                        dialog.dismiss();
+                    }
+                });
+            }
         });
+        scanDialog = dialog;
         scanning = true;
         updateScanButtonText();
-        scanDialog.show();
+        dialog.show();
+        ListView listView = dialog.getListView();
+        if (listView != null) {
+            listView.setOnItemClickListener((parent, view, position, id) -> {
+                if (position < 0 || position >= scannedDevices.size()) return;
+                dialogCheckedIndex = position;
+                BaseAdapter dialogAdapter = scanDialogAdapter;
+                if (dialogAdapter != null) {
+                    dialogAdapter.notifyDataSetChanged();
+                }
+            });
+            ViewGroup.LayoutParams params = listView.getLayoutParams();
+            params.height = dpToPx(Math.min(Math.max(scannedDevices.size(), 3), 5) * 76);
+            listView.setLayoutParams(params);
+            listView.setDividerHeight(dpToPx(2));
+        }
+        if (dialog.getWindow() != null) {
+            WindowManager.LayoutParams lp = dialog.getWindow().getAttributes();
+            lp.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.75f);
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            dialog.getWindow().setAttributes(lp);
+        }
         bleScanner = bluetoothAdapter.getBluetoothLeScanner();
         if (bleScanner == null) {
             showToast(getString(R.string.ota_by_case_bluetooth_unavailable));
@@ -744,6 +793,134 @@ public class OtaByCaseTestActivity extends AppCompatActivity implements CaseOtaS
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private void restartScanInDialog() {
+        BluetoothAdapter bluetoothAdapter = resolveBluetoothAdapter();
+        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled()) {
+            showToast(getString(R.string.ota_by_case_bluetooth_unavailable));
+            return;
+        }
+        BluetoothLeScanner scanner = bluetoothAdapter.getBluetoothLeScanner();
+        if (scanner == null) {
+            showToast(getString(R.string.ota_by_case_bluetooth_unavailable));
+            return;
+        }
+        bleScanner = scanner;
+        if (scanning) {
+            scanning = false;
+            mainHandler.removeCallbacksAndMessages(null);
+            if (bleScanner != null) {
+                try {
+                    bleScanner.stopScan(scanCallback);
+                } catch (Exception ignore) {}
+            }
+        }
+        scannedDevices.clear();
+        discoveredRssi.clear();
+        selectedDevice = null;
+        dialogCheckedIndex = -1;
+        BaseAdapter adapter = scanDialogAdapter;
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
+        scanning = true;
+        updateScanButtonText();
+        ScanSettings settings = new ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build();
+        scanner.startScan(null, settings, scanCallback);
+        mainHandler.postDelayed(this::stopScanIfRunning, SCAN_TIMEOUT_MS);
+    }
+
+    private boolean isCaseAdvertised(@NonNull ScanResult result) {
+        ScanRecord record = result.getScanRecord();
+        if (record == null) {
+            return false;
+        }
+        ParcelUuid targetUuid = CaseBleGattClient.getServiceParcelUuid();
+        List<ParcelUuid> serviceUuids = record.getServiceUuids();
+        if (serviceUuids != null && serviceUuids.contains(targetUuid)) {
+            return true;
+        }
+        byte[] serviceData = record.getServiceData(targetUuid);
+        if (serviceData != null) {
+            return true;
+        }
+        SparseArray<byte[]> manufacturer = record.getManufacturerSpecificData();
+        if (manufacturer != null) {
+            for (int i = 0; i < manufacturer.size(); i++) {
+                byte[] data = manufacturer.valueAt(i);
+                if (containsUuid(data, CaseBleGattClient.SERVICE_UUID)) {
+                    return true;
+                }
+            }
+        }
+        byte[] rawBytes = record.getBytes();
+        boolean matchRaw = containsUuid(rawBytes, CaseBleGattClient.SERVICE_UUID);
+        if (matchRaw) {
+            return true;
+        }
+        return false;
+    }
+
+    private boolean containsUuid(@Nullable byte[] data, @NonNull UUID uuid) {
+        if (data == null || data.length < 16) {
+            return false;
+        }
+        byte[] uuidBytes = uuidToBytes(uuid);
+        if (containsSequence(data, uuidBytes)) {
+            return true;
+        }
+        reverseBytes(uuidBytes);
+        return containsSequence(data, uuidBytes);
+    }
+
+    @NonNull
+    private byte[] uuidToBytes(@NonNull UUID uuid) {
+        byte[] out = new byte[16];
+        ByteBuffer.wrap(out)
+                .putLong(uuid.getMostSignificantBits())
+                .putLong(uuid.getLeastSignificantBits());
+        return out;
+    }
+
+    private void reverseBytes(@NonNull byte[] data) {
+        int left = 0;
+        int right = data.length - 1;
+        while (left < right) {
+            byte tmp = data[left];
+            data[left] = data[right];
+            data[right] = tmp;
+            left++;
+            right--;
+        }
+    }
+
+    private boolean containsSequence(@NonNull byte[] data, @NonNull byte[] sequence) {
+        if (data.length < sequence.length) {
+            return false;
+        }
+        outer:
+        for (int i = 0; i <= data.length - sequence.length; i++) {
+            for (int j = 0; j < sequence.length; j++) {
+                if (data[i + j] != sequence[j]) {
+                    continue outer;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    @NonNull
+    private String resolveDeviceLabel(@NonNull BluetoothDevice device) {
+        return device.getName() == null ? device.getAddress() : device.getName();
+    }
+
+    private int dpToPx(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
     private class DevicesAdapter extends BaseAdapter {
         @Override
         public int getCount() {
@@ -760,22 +937,42 @@ public class OtaByCaseTestActivity extends AppCompatActivity implements CaseOtaS
             return position;
         }
 
-        @SuppressLint({"ViewHolder", "SetTextI18n", "MissingPermission"})
+        @SuppressLint({"InflateParams", "MissingPermission"})
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
-            if (convertView == null) {
-                LayoutInflater inflater = (LayoutInflater) getSystemService(Context.LAYOUT_INFLATER_SERVICE);
-                convertView = inflater.inflate(android.R.layout.simple_list_item_2, parent, false);
+            ViewHolder holder;
+            View view = convertView;
+            if (view == null) {
+                view = LayoutInflater.from(OtaByCaseTestActivity.this)
+                        .inflate(R.layout.item_h6_case_device, null, false);
+                holder = new ViewHolder();
+                holder.root = view.findViewById(R.id.layout_root);
+                holder.title = view.findViewById(R.id.tv_name);
+                holder.summary = view.findViewById(R.id.tv_summary);
+                holder.selected = view.findViewById(R.id.iv_selected);
+                view.setTag(holder);
+            } else {
+                holder = (ViewHolder) view.getTag();
             }
             BluetoothDevice device = scannedDevices.get(position);
-            TextView title = convertView.findViewById(android.R.id.text1);
-            TextView subtitle = convertView.findViewById(android.R.id.text2);
-            String name = device.getName();
-            if (TextUtils.isEmpty(name)) name = getString(R.string.ota_by_case_unknown_device);
-            Integer rssi = discoveredRssi.get(device.getAddress());
-            title.setText(name + "  " + (rssi == null ? "" : "(" + rssi + "dBm)"));
-            subtitle.setText(device.getAddress());
-            return convertView;
+            String address = device.getAddress();
+            String baseName = resolveDeviceLabel(device);
+            if (TextUtils.isEmpty(baseName)) baseName = getString(R.string.ota_by_case_unknown_device);
+            Integer rssi = discoveredRssi.get(address);
+            String titleText = rssi == null ? baseName : baseName + "  (" + rssi + "dBm)";
+            holder.title.setText(titleText);
+            holder.summary.setText(address);
+            boolean selected = position == dialogCheckedIndex;
+            holder.root.setSelected(selected);
+            holder.selected.setVisibility(selected ? View.VISIBLE : View.INVISIBLE);
+            return view;
+        }
+
+        final class ViewHolder {
+            View root;
+            TextView title;
+            TextView summary;
+            ImageView selected;
         }
     }
 }

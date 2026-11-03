@@ -24,6 +24,8 @@ final class AssistantAudioCaptureBridge {
     private static final int H6_FORWARD_SOURCE = 0;
 
     interface Listener {
+        void onCaptureFirstAudioFrame();
+
         void onAudioFrame(@NonNull byte[] pcm);
 
         void onCaptureError(@NonNull String message);
@@ -31,25 +33,32 @@ final class AssistantAudioCaptureBridge {
 
     private final Context appContext;
     private final Listener listener;
+    private final AssistantAudioFocusManager audioFocusManager;
 
     @Nullable
     private CaptureProvider captureProvider;
     private boolean started = false;
+    private boolean firstAudioFrameDelivered = false;
     private int activeDeviceModel = Constants.DEVICE_MODEL_DEFAULT;
 
     AssistantAudioCaptureBridge(@NonNull Context context, @NonNull Listener listener) {
         this.appContext = context.getApplicationContext();
         this.listener = listener;
+        this.audioFocusManager = new AssistantAudioFocusManager(
+                appContext, this::stopCapture);
     }
 
     void startCapture() {
         if (started) {
             return;
         }
+        // 录音前请求音频焦点，让后台音乐暂停，避免串入录音。
+        audioFocusManager.acquire();
         activeDeviceModel = DeviceManager.getInstance().getBoundDeviceModel();
         CaptureProvider provider = createCaptureProvider(activeDeviceModel);
         captureProvider = provider;
         started = true;
+        firstAudioFrameDelivered = false;
         LogUtil.i(LOG_PREFIX + "startCapture model=" + activeDeviceModel);
         try {
             provider.start(new CaptureCallback() {
@@ -72,6 +81,10 @@ final class AssistantAudioCaptureBridge {
                                 + " channelId=" + channelId
                                 + " len=" + pcm.length);
                         return;
+                    }
+                    if (!firstAudioFrameDelivered) {
+                        firstAudioFrameDelivered = true;
+                        listener.onCaptureFirstAudioFrame();
                     }
                     listener.onAudioFrame(pcm);
                 }
@@ -97,10 +110,13 @@ final class AssistantAudioCaptureBridge {
         captureProvider = null;
         boolean wasStarted = started;
         started = false;
+        firstAudioFrameDelivered = false;
         if (!wasStarted && provider == null) {
             return;
         }
         LogUtil.i(LOG_PREFIX + "stopCapture model=" + activeDeviceModel);
+        // 停止录音后释放音频焦点，让后台音乐恢复播放。
+        audioFocusManager.release();
         if (provider == null) {
             return;
         }

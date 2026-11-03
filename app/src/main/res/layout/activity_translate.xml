@@ -128,7 +128,7 @@
                 android:layout_width="18dp"
                 android:layout_height="18dp"
                 android:layout_marginStart="6dp"
-                android:src="@drawable/baseline_arrow_forward_ios_24" />
+                android:src="@drawable/baseline_arrow_forward_24" />
         </LinearLayout>
     </LinearLayout>
 
@@ -183,9 +183,24 @@
         android:background="@drawable/bg_body"
         android:paddingVertical="15dp">
 
+        <TextView
+            android:id="@+id/tv_duration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:layout_centerHorizontal="true"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="6dp"
+            android:textColor="@color/venus_green"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="00:12:34" />
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_chat"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent"
+            android:layout_below="@id/tv_duration" />
     </RelativeLayout>
 </RelativeLayout>

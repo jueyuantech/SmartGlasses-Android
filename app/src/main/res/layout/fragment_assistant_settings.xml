@@ -48,6 +48,10 @@
             android:orientation="vertical">
 
             <include
+                android:id="@+id/row_assistant_continuous_dialog"
+                layout="@layout/item_translate_setting_switch" />
+
+            <include
                 android:id="@+id/row_assistant_tts"
                 layout="@layout/item_translate_setting_switch" />
 

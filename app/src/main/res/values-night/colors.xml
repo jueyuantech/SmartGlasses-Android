@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    夜间模式颜色，覆盖 values/colors.xml 中的关键颜色。
+-->
+<resources>
+    <!-- 页面主背景：从浅蓝白渐变改为深蓝黑渐变 -->
+    <color name="bg_main_gradient_start">#FF1A1B2E</color>
+    <color name="bg_main_gradient_end">#FF0F1020</color>
+
+    <!-- 状态栏 -->
+    <color name="gray_f8f8f8_bg">#FF0F1020</color>
+
+    <!-- 卡片/控件高亮背景 -->
+    <color name="blue_surface_light">#FF2A2D4A</color>
+
+    <!-- 文字主色（白天是深色标题 #2c4662，夜间反转为浅色） -->
+    <color name="title_color_dark">#FFE8E8F0</color>
+    <color name="title_color_light">#FF8B8FA3</color>
+    <color name="text_secondary">#FFA0A3B8</color>
+    <color name="hint_text_color">#FF7A7D92</color>
+
+    <!-- 半透明遮罩 -->
+    <color name="gray_200">#FF1E1F33</color>
+</resources>

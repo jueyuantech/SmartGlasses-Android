@@ -8,7 +8,6 @@ import android.media.AudioTrack;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 
@@ -42,10 +41,12 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 final class BailianAssistantSession {
     private static final String LOG_PREFIX = "assistant session: ";
+    private static final long AUTO_PRESS_NO_SPEECH_TIMEOUT_MS = 5000L;
     private static final String BAILIAN_URL = "wss://dashscope.aliyuncs.com/api-ws/v1/inference";
     private static final String BAILIAN_MODEL_ID = "multimodal-dialog";
     private static final String BAILIAN_TTS_VOICE = "longanlang_v3";
     private static final int BAILIAN_TTS_SAMPLE_RATE = 48000;
+    private static final long CAPTURE_START_TIMEOUT_MS = 5000L;
     private static final int CAPTURE_BACKEND_PHONE_RECORDER = 0;
     private static final int CAPTURE_BACKEND_GLASSES = 1;
     private static final int ASSISTANT_CAPTURE_BACKEND = CAPTURE_BACKEND_GLASSES;
@@ -103,9 +104,21 @@ final class BailianAssistantSession {
 
         void onAnswerText(@NonNull String text, boolean finished);
 
+        void onAnswerOutputCompleted();
+
         void onIntentMatched(@NonNull IntentPayload payload);
 
         void onSpeechTimeout(long timeoutMs);
+
+        void onCaptureFirstAudioFrame();
+
+        void onCaptureStartTimeout();
+
+        void onAutoPressSpeechStarted();
+
+        void onAutoPressNoSpeechTimeout();
+
+        void onAutoPressReleaseTriggered();
 
         void onError(@NonNull String errorMessage);
     }
@@ -126,7 +139,27 @@ final class BailianAssistantSession {
     @Nullable
     private AssistantAudioCaptureBridge audioCaptureBridge;
     @Nullable
+    private AssistantAudioFocusManager audioFocusManager;
+    @Nullable
     private Pcm16AudioPlayer ttsPlayer;
+    @NonNull
+    private final AssistantOfflineVadEndpointDetector autoPressVadDetector = new AssistantOfflineVadEndpointDetector();
+    private boolean autoPressSpeechDetected = false;
+    private boolean autoPressNoSpeechTimeoutActive = false;
+    @NonNull
+    private final Runnable autoPressNoSpeechTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!autoPressNoSpeechTimeoutActive || autoPressSpeechDetected) {
+                return;
+            }
+            autoPressNoSpeechTimeoutActive = false;
+            Listener l = listener;
+            if (l != null) {
+                l.onAutoPressNoSpeechTimeout();
+            }
+        }
+    };
 
     private boolean destroyed = false;
     private boolean conversationReady = false;
@@ -141,8 +174,21 @@ final class BailianAssistantSession {
     private String taskId;
     @Nullable
     private String lastIntentRoundId;
-    private long lastAudioLogAtMs = 0L;
-    private int audioPacketsSinceLog = 0;
+    private boolean captureFirstAudioFrameDelivered = false;
+    private boolean waitingCaptureFirstAudioFrame = false;
+    private final Runnable captureStartTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (destroyed || !waitingCaptureFirstAudioFrame) {
+                return;
+            }
+            waitingCaptureFirstAudioFrame = false;
+            Listener l = listener;
+            if (l != null) {
+                l.onCaptureStartTimeout();
+            }
+        }
+    };
 
     BailianAssistantSession(@NonNull Context appContext, @NonNull Handler bgHandler) {
         this.appContext = appContext.getApplicationContext();
@@ -153,9 +199,19 @@ final class BailianAssistantSession {
         this.listener = listener;
     }
 
+    void updateSessionContext(@NonNull Context context) {
+        this.sessionContext = context;
+    }
+
     boolean isTtsEnabled() {
         int value = (int) MmkvUtil.decode(Constants.MMKV_ASSISTANT_TTS_KEY, Constants.ASSISTANT_TTS_DEFAULT);
         return value == Constants.ASSISTANT_TTS_ENABLED;
+    }
+
+    boolean canReuse(@NonNull Constant.DialogMode dialogMode) {
+        return !destroyed
+                && multiModalDialog != null
+                && this.dialogMode == dialogMode;
     }
 
     void stopTtsPlaybackIfNeeded() {
@@ -174,55 +230,35 @@ final class BailianAssistantSession {
         this.sessionContext = context;
         this.autoStartSpeechOnce = autoStartSpeechOnce;
         this.dialogMode = dialogMode;
-        LogUtil.d(LOG_PREFIX + "start"
-                + " dialogMode=" + dialogMode
-                + " autoStartSpeechOnce=" + autoStartSpeechOnce
-                + " destroyed=" + destroyed
-                + " activeSeq=" + activeSessionSeq);
         mainHandler.post(() -> startInternal(dialogMode));
     }
 
     void startSpeech() {
         mainHandler.post(() -> {
-            LogUtil.d(LOG_PREFIX + "startSpeech"
-                    + " destroyed=" + destroyed
-                    + " conversationReady=" + conversationReady
-                    + " dialogNull=" + (multiModalDialog == null)
-                    + " pendingStartSpeech=" + pendingStartSpeech
-                    + " activeSeq=" + activeSessionSeq);
             if (destroyed) {
                 return;
             }
             if (!conversationReady) {
                 pendingStartSpeech = true;
-                LogUtil.d(LOG_PREFIX + "startSpeech -> pending (conversation not ready)"
-                        + " activeSeq=" + activeSessionSeq);
                 return;
             }
             MultiModalDialog dialog = multiModalDialog;
             if (dialog == null) {
                 pendingStartSpeech = true;
-                LogUtil.d(LOG_PREFIX + "startSpeech -> pending (dialog null)"
-                        + " activeSeq=" + activeSessionSeq);
                 return;
             }
             startAudioInputIfPossible();
             dialog.startSpeech();
-            LogUtil.d(LOG_PREFIX + "dialog.startSpeech invoked"
-                    + " activeSeq=" + activeSessionSeq);
         });
     }
 
     void stopSpeech() {
         mainHandler.post(() -> {
-            LogUtil.d(LOG_PREFIX + "stopSpeech"
-                    + " destroyed=" + destroyed
-                    + " dialogNull=" + (multiModalDialog == null)
-                    + " activeSeq=" + activeSessionSeq);
             MultiModalDialog dialog = multiModalDialog;
             if (dialog == null) {
                 return;
             }
+            stopAutoPressReleaseDetection();
             dialog.stopSpeech();
             stopAudioInputIfPossible();
         });
@@ -230,16 +266,104 @@ final class BailianAssistantSession {
 
     void interrupt() {
         mainHandler.post(() -> {
-            LogUtil.d(LOG_PREFIX + "interrupt"
-                    + " destroyed=" + destroyed
-                    + " dialogNull=" + (multiModalDialog == null)
-                    + " activeSeq=" + activeSessionSeq);
             MultiModalDialog dialog = multiModalDialog;
             if (dialog == null) {
                 return;
             }
+            // Treat interrupt as ending the current speech-input round so the
+            // next startSpeech can deliver a fresh first-audio-frame callback.
+            stopAutoPressReleaseDetection();
+            stopAudioInputIfPossible();
             dialog.interrupt();
         });
+    }
+
+    void startAutoPressReleaseDetection() {
+        runOnMainThread(() -> {
+            if (autoPressVadDetector.isStarted()) {
+                return;
+            }
+            cancelAutoPressNoSpeechTimeout();
+            autoPressSpeechDetected = false;
+            autoPressNoSpeechTimeoutActive = false;
+            boolean started = autoPressVadDetector.start(createAutoPressVadListener(), false);
+            if (started) {
+                autoPressNoSpeechTimeoutActive = true;
+                scheduleAutoPressNoSpeechTimeout();
+            }
+        });
+    }
+
+    void confirmAutoPressSpeechDetected() {
+        runOnMainThread(() -> {
+            if (autoPressSpeechDetected) {
+                return;
+            }
+            autoPressSpeechDetected = true;
+            autoPressNoSpeechTimeoutActive = false;
+            cancelAutoPressNoSpeechTimeout();
+        });
+    }
+
+    void restartAutoPressReleaseDetectionAfterSpeechConfirmed() {
+        runOnMainThread(() -> {
+            cancelAutoPressNoSpeechTimeout();
+            autoPressNoSpeechTimeoutActive = false;
+            if (autoPressVadDetector.isStarted()) {
+                autoPressVadDetector.stop();
+            }
+            autoPressVadDetector.start(createAutoPressVadListener(), true);
+        });
+    }
+
+    void stopAutoPressReleaseDetection() {
+        runOnMainThread(() -> {
+            cancelAutoPressNoSpeechTimeout();
+            autoPressSpeechDetected = false;
+            autoPressNoSpeechTimeoutActive = false;
+            if (!autoPressVadDetector.isStarted()) {
+                return;
+            }
+            autoPressVadDetector.stop();
+        });
+    }
+
+    private void scheduleAutoPressNoSpeechTimeout() {
+        mainHandler.removeCallbacks(autoPressNoSpeechTimeoutRunnable);
+        mainHandler.postDelayed(autoPressNoSpeechTimeoutRunnable, AUTO_PRESS_NO_SPEECH_TIMEOUT_MS);
+    }
+
+    private void cancelAutoPressNoSpeechTimeout() {
+        mainHandler.removeCallbacks(autoPressNoSpeechTimeoutRunnable);
+    }
+
+    private void runOnMainThread(@NonNull Runnable action) {
+        if (Looper.myLooper() == mainHandler.getLooper()) {
+            action.run();
+            return;
+        }
+        mainHandler.post(action);
+    }
+
+    @NonNull
+    private AssistantOfflineVadEndpointDetector.Listener createAutoPressVadListener() {
+        return new AssistantOfflineVadEndpointDetector.Listener() {
+            @Override
+            public void onSpeechStarted() {
+                Listener l = listener;
+                if (l != null) {
+                    mainHandler.post(l::onAutoPressSpeechStarted);
+                }
+            }
+
+            @Override
+            public void onSpeechEnded() {
+                Listener l = listener;
+                if (l != null) {
+                    mainHandler.post(l::onAutoPressReleaseTriggered);
+                }
+            }
+        };
     }
 
     void requestToRespond(@NonNull String type, @NonNull String text) {
@@ -255,12 +379,6 @@ final class BailianAssistantSession {
             if (dialog == null) {
                 return;
             }
-            LogUtil.d(LOG_PREFIX + "requestToRespond"
-                    + " type=" + type
-                    + " textLen=" + text.length()
-                    + " text=" + shortenText(text, 160)
-                    + " paramsNull=" + (parameters == null)
-                    + " activeSeq=" + activeSessionSeq);
             try {
                 dialog.requestToRespond(type, text, parameters);
             } catch (Throwable t) {
@@ -274,15 +392,14 @@ final class BailianAssistantSession {
     }
 
     private void stopAndDestroyInternal() {
-        LogUtil.d(LOG_PREFIX + "stopAndDestroy"
-                + " activeSeq=" + activeSessionSeq
-                + " taskId=" + taskId);
         destroyed = true;
         conversationReady = false;
         pendingStartSpeech = false;
         autoStartSpeechOnce = false;
         lastIntentRoundId = null;
         sessionContext = null;
+        resetCaptureStartState();
+        stopAutoPressReleaseDetection();
 
         if (audioRecorder != null) {
             try {
@@ -299,6 +416,14 @@ final class BailianAssistantSession {
             }
         }
         audioCaptureBridge = null;
+
+        if (audioFocusManager != null) {
+            try {
+                audioFocusManager.release();
+            } catch (Throwable ignored) {
+            }
+            audioFocusManager = null;
+        }
 
         if (ttsPlayer != null) {
             try {
@@ -341,15 +466,12 @@ final class BailianAssistantSession {
             destroyed = false;
             int seq = ++sessionSeq;
             activeSessionSeq = seq;
-            LogUtil.d(LOG_PREFIX + "startInternal"
-                    + " seq=" + seq
-                    + " dialogMode=" + dialogMode
-                    + " autoStartSpeechOnce=" + autoStartSpeechOnce);
 
             taskId = UUID.randomUUID().toString().replace("-", "");
             conversationReady = false;
             pendingStartSpeech = false;
             lastIntentRoundId = null;
+            resetCaptureStartState();
 
             MultiModalDialog.wsUseInternalAEC = shouldEnableBailianInternalAec();
 
@@ -377,13 +499,26 @@ final class BailianAssistantSession {
             if (sr <= 0) {
                 sr = 48000;
             }
-            ttsPlayer = new Pcm16AudioPlayer(sr);
+            ttsPlayer = new Pcm16AudioPlayer(sr, () -> mainHandler.post(() -> {
+                if (!isSessionActive(seq)) {
+                    return;
+                }
+                Listener l = listener;
+                if (l != null) {
+                    l.onAnswerOutputCompleted();
+                }
+            }));
 
             if (usesGlassesCaptureBackend()) {
                 audioCaptureBridge = new AssistantAudioCaptureBridge(ctx, new AssistantAudioCaptureBridge.Listener() {
                     @Override
+                    public void onCaptureFirstAudioFrame() {
+                        notifyCaptureFirstAudioFrame();
+                    }
+
+                    @Override
                     public void onAudioFrame(@NonNull byte[] pcm) {
-                        forwardAudioFrame(pcm, pcm.length, false);
+                        forwardAudioFrame(pcm, pcm.length);
                     }
 
                     @Override
@@ -406,6 +541,9 @@ final class BailianAssistantSession {
                 } catch (Throwable t) {
                     LogUtil.e("bailian audioRecorder pause failed: " + t.getMessage());
                 }
+                // 手机录音机采集路径同样需要暂停后台音乐。
+                audioFocusManager = new AssistantAudioFocusManager(
+                        ctx, this::stopAudioInputIfPossible);
             }
 
             dialog.createConversation(buildRequestParams(), createDialogCallback(seq));
@@ -476,10 +614,6 @@ final class BailianAssistantSession {
                             stopAudioInputIfPossible();
                         }
                     }
-                    LogUtil.d(LOG_PREFIX + "dialogStateChanged"
-                            + " seq=" + seq
-                            + " mode=" + BailianAssistantSession.this.dialogMode
-                            + " state=" + state);
                     Listener l = listener;
                     if (l != null) {
                         l.onDialogStateChanged(state);
@@ -540,10 +674,6 @@ final class BailianAssistantSession {
 
             @Override
             public void onKeyWordSpotted(@NonNull String word, @NonNull Constant.KeyWordsType type) {
-                LogUtil.i(LOG_PREFIX + "onKeyWordSpotted"
-                        + " seq=" + seq
-                        + " word=" + word
-                        + " type=" + type);
             }
 
             @Override
@@ -582,11 +712,6 @@ final class BailianAssistantSession {
                         return;
                     }
                     conversationReady = true;
-                    LogUtil.d(LOG_PREFIX + "onReadyToSpeech"
-                            + " seq=" + seq
-                            + " dialogId=" + dialogId
-                            + " pendingStartSpeech=" + pendingStartSpeech
-                            + " autoStartSpeechOnce=" + autoStartSpeechOnce);
 
                     if (pendingStartSpeech || autoStartSpeechOnce) {
                         pendingStartSpeech = false;
@@ -595,8 +720,6 @@ final class BailianAssistantSession {
                         MultiModalDialog dialog = multiModalDialog;
                         if (dialog != null) {
                             dialog.startSpeech();
-                            LogUtil.d(LOG_PREFIX + "onReadyToSpeech -> dialog.startSpeech invoked"
-                                    + " seq=" + seq);
                         }
                     }
                 });
@@ -626,20 +749,11 @@ final class BailianAssistantSession {
         }
         switch (event.getEventType()) {
             case EVENT_CONVERSATION_STARTED:
-                LogUtil.d(LOG_PREFIX + "EVENT_CONVERSATION_STARTED"
-                        + " seq=" + seq
-                        + " pendingStartSpeech=" + pendingStartSpeech
-                        + " autoStartSpeechOnce=" + autoStartSpeechOnce);
                 return;
             case EVENT_HUMAN_SPEAKING_DETAIL: {
                 PairTextDetail detail = parseTextDetail(event.getResponse());
                 if (detail == null) {
                     return;
-                }
-                if (detail.finished) {
-                    LogUtil.d(LOG_PREFIX + "ASR final"
-                            + " seq=" + seq
-                            + " textLen=" + detail.text.length());
                 }
                 String text = detail.text;
                 boolean finished = detail.finished;
@@ -654,11 +768,6 @@ final class BailianAssistantSession {
             case EVENT_RESPONDING_DETAIL: {
                 PairTextDetail detail = parseTextDetail(event.getResponse());
                 if (detail != null) {
-                    if (detail.finished) {
-                        LogUtil.d(LOG_PREFIX + "ANSWER final"
-                                + " seq=" + seq
-                                + " textLen=" + detail.text.length());
-                    }
                     String text = detail.text;
                     boolean finished = detail.finished;
                     mainHandler.post(() -> {
@@ -680,8 +789,18 @@ final class BailianAssistantSession {
             }
             case EVENT_DATA_OUTPUT_COMPLETED: {
                 Pcm16AudioPlayer player = ttsPlayer;
-                if (player != null) {
+                if (isTtsEnabled() && player != null) {
                     player.markFinished();
+                } else {
+                    mainHandler.post(() -> {
+                        if (!isSessionActive(seq)) {
+                            return;
+                        }
+                        Listener l = listener;
+                        if (l != null) {
+                            l.onAnswerOutputCompleted();
+                        }
+                    });
                 }
                 return;
             }
@@ -743,9 +862,6 @@ final class BailianAssistantSession {
             }
             String roundId = output.optString("round_id", null);
             if (!TextUtils.isEmpty(roundId) && TextUtils.equals(roundId, lastIntentRoundId)) {
-                LogUtil.d(LOG_PREFIX + "intent ignored (duplicate roundId)"
-                        + " roundId=" + roundId
-                        + " activeSeq=" + activeSessionSeq);
                 return;
             }
 
@@ -810,20 +926,6 @@ final class BailianAssistantSession {
         }
     }
 
-    @NonNull
-    private static String shortenText(@Nullable String text, int maxLen) {
-        if (text == null) {
-            return "null";
-        }
-        if (maxLen <= 0) {
-            return "";
-        }
-        if (text.length() <= maxLen) {
-            return text;
-        }
-        return text.substring(0, maxLen) + "…";
-    }
-
     private final IRecorderCallback audioRecorderCallback = new IRecorderCallback() {
         @Override
         public void onRecorderStart() {
@@ -835,7 +937,10 @@ final class BailianAssistantSession {
 
         @Override
         public int onRecorderData(byte[] data, int len, boolean firstPack) {
-            forwardAudioFrame(data, len, firstPack);
+            if (len > 0 && (firstPack || !captureFirstAudioFrameDelivered)) {
+                notifyCaptureFirstAudioFrame();
+            }
+            forwardAudioFrame(data, len);
             return 0;
         }
 
@@ -867,6 +972,7 @@ final class BailianAssistantSession {
     }
 
     private void startAudioInputIfPossible() {
+        beginCaptureStartWatchIfNeeded();
         if (usesGlassesCaptureBackend()) {
             AssistantAudioCaptureBridge bridge = audioCaptureBridge;
             if (bridge != null) {
@@ -874,10 +980,15 @@ final class BailianAssistantSession {
             }
             return;
         }
+        AssistantAudioFocusManager focusManager = audioFocusManager;
+        if (focusManager != null) {
+            focusManager.acquire();
+        }
         resumeRecorderIfPossible();
     }
 
     private void stopAudioInputIfPossible() {
+        resetCaptureStartState();
         if (usesGlassesCaptureBackend()) {
             AssistantAudioCaptureBridge bridge = audioCaptureBridge;
             if (bridge != null) {
@@ -886,10 +997,45 @@ final class BailianAssistantSession {
             return;
         }
         pauseRecorderIfPossible();
+        AssistantAudioFocusManager focusManager = audioFocusManager;
+        if (focusManager != null) {
+            focusManager.release();
+        }
     }
 
     private boolean usesGlassesCaptureBackend() {
         return ASSISTANT_CAPTURE_BACKEND == CAPTURE_BACKEND_GLASSES;
+    }
+
+    private void beginCaptureStartWatchIfNeeded() {
+        if (captureFirstAudioFrameDelivered || waitingCaptureFirstAudioFrame) {
+            return;
+        }
+        waitingCaptureFirstAudioFrame = true;
+        mainHandler.removeCallbacks(captureStartTimeoutRunnable);
+        mainHandler.postDelayed(captureStartTimeoutRunnable, CAPTURE_START_TIMEOUT_MS);
+    }
+
+    private void cancelCaptureStartWatch() {
+        waitingCaptureFirstAudioFrame = false;
+        mainHandler.removeCallbacks(captureStartTimeoutRunnable);
+    }
+
+    private void resetCaptureStartState() {
+        captureFirstAudioFrameDelivered = false;
+        cancelCaptureStartWatch();
+    }
+
+    private void notifyCaptureFirstAudioFrame() {
+        if (captureFirstAudioFrameDelivered) {
+            return;
+        }
+        captureFirstAudioFrameDelivered = true;
+        cancelCaptureStartWatch();
+        Listener l = listener;
+        if (l != null) {
+            mainHandler.post(l::onCaptureFirstAudioFrame);
+        }
     }
 
     private boolean shouldEnableBailianInternalAec() {
@@ -905,7 +1051,8 @@ final class BailianAssistantSession {
         return usesGlassesCaptureBackend() ? "glasses_capture" : "phone_recorder";
     }
 
-    private void forwardAudioFrame(@NonNull byte[] data, int len, boolean firstPack) {
+    private void forwardAudioFrame(@NonNull byte[] data, int len) {
+        autoPressVadDetector.acceptAudio(data, len);
         MultiModalDialog dialog = multiModalDialog;
         if (dialog != null) {
             byte[] payload = data;
@@ -913,21 +1060,6 @@ final class BailianAssistantSession {
                 payload = Arrays.copyOf(data, len);
             }
             dialog.sendAudioData(payload);
-        }
-        audioPacketsSinceLog++;
-        long now = SystemClock.uptimeMillis();
-        if (now - lastAudioLogAtMs >= 1000L) {
-            LogUtil.d(LOG_PREFIX + "audio"
-                    + " backend=" + describeCaptureBackend()
-                    + " packets=" + audioPacketsSinceLog
-                    + " lastLen=" + len
-                    + " firstPack=" + firstPack
-                    + " dialogNull=" + (dialog == null)
-                    + " destroyed=" + destroyed
-                    + " mode=" + dialogMode
-                    + " activeSeq=" + activeSessionSeq);
-            audioPacketsSinceLog = 0;
-            lastAudioLogAtMs = now;
         }
     }
 
@@ -939,6 +1071,8 @@ final class BailianAssistantSession {
         }
 
         private final LinkedBlockingQueue<byte[]> queue = new LinkedBlockingQueue<>();
+        @Nullable
+        private final Runnable onPlaybackCompleted;
         private final int sampleRate;
         private final int minBufferSize;
         private final Thread playerThread;
@@ -947,8 +1081,9 @@ final class BailianAssistantSession {
         @Nullable
         private AudioTrack audioTrack;
 
-        Pcm16AudioPlayer(int sampleRate) {
+        Pcm16AudioPlayer(int sampleRate, @Nullable Runnable onPlaybackCompleted) {
             this.sampleRate = sampleRate;
+            this.onPlaybackCompleted = onPlaybackCompleted;
             this.minBufferSize = AudioTrack.getMinBufferSize(
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
@@ -1066,6 +1201,13 @@ final class BailianAssistantSession {
                 if (data == null) {
                     if (finished) {
                         stop(true);
+                        Runnable callback = onPlaybackCompleted;
+                        if (callback != null && state != State.released) {
+                            try {
+                                callback.run();
+                            } catch (Throwable ignored) {
+                            }
+                        }
                     } else {
                         sleepQuietly(10);
                     }

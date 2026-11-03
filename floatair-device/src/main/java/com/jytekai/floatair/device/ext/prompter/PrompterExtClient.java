@@ -73,12 +73,14 @@ public class PrompterExtClient {
         public int length;
         public int topMaskHeight;
         public int bottomMaskHeight;
+        public int duration;
 
-        public SeekToPayload(int offset, int length, int topMaskHeight, int bottomMaskHeight) {
+        public SeekToPayload(int offset, int length, int topMaskHeight, int bottomMaskHeight, int duration) {
             this.offset = offset;
             this.length = length;
             this.topMaskHeight = topMaskHeight;
             this.bottomMaskHeight = bottomMaskHeight;
+            this.duration = duration;
         }
     }
 
@@ -178,6 +180,13 @@ public class PrompterExtClient {
 
     public void sendSetTick(Object data, @Nullable RequestCallback<Object> callback) {
         sendTypedCommand(CMD_SET_TICK, data, Object.class, callback);
+    }
+
+    public boolean sendSetTickUnreliable(@Nullable SetTickPayload payload) {
+        if (payload == null) {
+            return false;
+        }
+        return appClient.sendBizPacketUnreliable(null, CMD_SET_TICK, payload);
     }
 
     public void sendSetFileListMenu(Object data, @Nullable RequestCallback<Object> callback) {

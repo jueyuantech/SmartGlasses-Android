@@ -53,10 +53,13 @@ import com.amap.api.navi.AmapPageType;
 import com.google.android.material.snackbar.Snackbar;
 import com.jueyuantech.glasses.amap.NaviActivity;
 import com.jueyuantech.glasses.common.Constants;
+import com.jueyuantech.glasses.common.ScreenCastGate;
 import com.jueyuantech.glasses.common.TestModeGate;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceConnectionStage;
 import com.jueyuantech.glasses.device.DeviceManager;
+import com.jueyuantech.glasses.permission.BackgroundPermissionActivity;
+import com.jueyuantech.glasses.permission.PermissionGuideFragment;
 import com.jueyuantech.glasses.scene.assistant.AssistantActivity;
 import com.jueyuantech.glasses.scene.assistant.AssistantController;
 import com.jueyuantech.glasses.scene.minutes.MinutesActivity;
@@ -71,6 +74,7 @@ import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.glasses.util.BroadcastUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
+import com.jueyuantech.glasses.util.PermissionUtil;
 import com.jueyuantech.glasses.login.PhoneNumberLoginActivity;
 import com.jueyuantech.venussdk.VNConstant;
 
@@ -94,6 +98,8 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
     private NotificationPushManager mNotificationPushManager;
     private SwitchCompat mNotificationSwitcher;
     private SwitchCompat mTouchPanelSwitcher;
+    private SwitchCompat mScreenCastSwitcher;
+    private boolean mScreenCastOn = false;
 
     private TextView mDeviceLabelTv;
     private ImageView mAvatarIv;
@@ -111,6 +117,7 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
     private ImageView mDeviceSysStateIv;
     private RelativeLayout mDeviceStatusRl;
     private RelativeLayout mTouchPanelRl;
+    private RelativeLayout mScreenCastRl;
     private RelativeLayout mDeviceSettingRl;
     private RelativeLayout mFuncTranslateRl;
     private RelativeLayout mFuncTranscribeRl;
@@ -131,6 +138,7 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
     private RelativeLayout mBtStateContainerRl;
     private ImageView mBtStateIv;
     private TextView mBtStateTv;
+    private TextView mHowToConnectTv;
     private TextView mBgPermissionTipTv;
 
     private WindowManager mWindowManager;
@@ -140,6 +148,7 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
 
     private Dialog mOverlayPermissionDialog;
     private boolean mReceiverRegistered = false;
+    private PermissionGuideFragment mPermissionGuideFragment;
 
     private final BroadcastReceiver touchpadFloatingStateReceiver = new BroadcastReceiver() {
         @Override
@@ -152,6 +161,21 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
             }
             boolean enabled = intent.getBooleanExtra(EXTRA_TOUCHPAD_FLOATING_ENABLED, false);
             updateTouchpadFloatingSwitch(enabled);
+        }
+    };
+
+    private final BroadcastReceiver screenCastFloatingStateReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null) {
+                return;
+            }
+            if (!Constants.ACTION_SCREEN_CAST_FLOATING_STATE_CHANGED.equals(intent.getAction())) {
+                return;
+            }
+            boolean enabled = intent.getBooleanExtra(Constants.EXTRA_SCREEN_CAST_FLOATING_ENABLED, false);
+            mScreenCastOn = enabled;
+            updateScreenCastSwitch(enabled);
         }
     };
 
@@ -256,6 +280,13 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         mTouchPanelSwitcher = findViewById(R.id.switch_touch_panel);
         mTouchPanelSwitcher.setClickable(false);
 
+        mScreenCastRl = findViewById(R.id.rl_container_screen_cast);
+        mScreenCastRl.setOnClickListener(this);
+        mScreenCastRl.setOnTouchListener(this);
+
+        mScreenCastSwitcher = findViewById(R.id.switch_screen_cast);
+        mScreenCastSwitcher.setClickable(false);
+
         mDeviceSettingRl = findViewById(R.id.rl_container_device_settings);
         mDeviceSettingRl.setOnClickListener(this);
         mDeviceSettingRl.setOnTouchListener(this);
@@ -267,6 +298,12 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         mBtStateContainerRl.setOnTouchListener(this);
         mBtStateIv = findViewById(R.id.iv_bt_state);
         mBtStateTv = findViewById(R.id.tv_bt_state);
+        mHowToConnectTv = findViewById(R.id.tv_how_to_connect);
+        if (mHowToConnectTv != null) {
+            mHowToConnectTv.setPaintFlags(mHowToConnectTv.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+            mHowToConnectTv.setOnClickListener(this);
+            mHowToConnectTv.setOnTouchListener(this);
+        }
         mBgPermissionTipTv = findViewById(R.id.tv_bg_permission_tip);
         if (mBgPermissionTipTv != null) {
             mBgPermissionTipTv.setPaintFlags(mBgPermissionTipTv.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
@@ -277,7 +314,16 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         IntentFilter intentFilter = new IntentFilter();
         intentFilter.addAction(ACTION_TOUCHPAD_FLOATING_STATE_CHANGED);
         BroadcastUtil.registerNotExported(this, touchpadFloatingStateReceiver, intentFilter);
+        IntentFilter screenCastFilter = new IntentFilter();
+        screenCastFilter.addAction(Constants.ACTION_SCREEN_CAST_FLOATING_STATE_CHANGED);
+        BroadcastUtil.registerNotExported(this, screenCastFloatingStateReceiver, screenCastFilter);
         mReceiverRegistered = true;
+
+        initScreenCastEntry();
+
+        if (savedInstanceState == null) {
+            showPermissionGuide();
+        }
     }
 
     @Override
@@ -333,6 +379,7 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
     protected void onDestroy() {
         if (mReceiverRegistered) {
             unregisterReceiver(touchpadFloatingStateReceiver);
+            unregisterReceiver(screenCastFloatingStateReceiver);
             mReceiverRegistered = false;
         }
         super.onDestroy();
@@ -345,18 +392,14 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                 toProfileAct();
                 break;
             case R.id.iv_device:
-                if (!TestModeGate.isEnabled()) {
-                    return;
-                }
                 if (redirectToBindingIfUnbind()) {
                     return;
                 }
                 if (showSthIfNoConnected()) {
                     return;
                 }
-                if (DeviceManager.getInstance().getBoundDeviceModel() == Constants.DEVICE_MODEL_H6) {
-                    requestVnTwinFloatingShow();
-                    return;
+                if (ScreenCastGate.isEnabled() && !mScreenCastOn) {
+                    toggleScreenCast();
                 }
                 break;
             case R.id.rl_container_add_device:
@@ -568,6 +611,18 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                 }
                 toggleTouchpadFloating();
                 break;
+            case R.id.rl_container_screen_cast:
+                if (requireLogin()) {
+                    return;
+                }
+                if (redirectToBindingIfUnbind()) {
+                    return;
+                }
+                if (showSthIfNoConnected()) {
+                    return;
+                }
+                toggleScreenCast();
+                break;
             case R.id.rl_container_device_settings:
                 if (requireLogin()) {
                     return;
@@ -583,6 +638,20 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
             case R.id.tv_bg_permission_tip:
                 Intent bgPermissionIntent = new Intent(this, BackgroundPermissionActivity.class);
                 startActivity(bgPermissionIntent);
+                break;
+            case R.id.tv_how_to_connect:
+                AlertDialog howToConnectDialog = new AlertDialog.Builder(this)
+                        .setTitle(R.string.dialog_title_how_to_connect_glasses)
+                        .setMessage(R.string.dialog_message_how_to_connect_glasses)
+                        .setPositiveButton(R.string.btn_sure, new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                dialog.dismiss();
+                            }
+                        })
+                        .create();
+                howToConnectDialog.show();
+                UserPromptHelper.applyDefaultDialogWidth(this, howToConnectDialog);
                 break;
             default:
         }
@@ -640,6 +709,17 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
             ToastUtil.toast(this, R.string.tips_no_device_connected);
             return true;
         }
+    }
+
+    private void showPermissionGuide() {
+        if (PermissionGuideFragment.areAllRequiredPermissionsGranted(this)) {
+            return;
+        }
+        if (mPermissionGuideFragment != null && mPermissionGuideFragment.isAdded()) {
+            return;
+        }
+        mPermissionGuideFragment = PermissionGuideFragment.newInstance("", "");
+        mPermissionGuideFragment.show(getSupportFragmentManager(), "PermissionGuideFragment");
     }
 
     private void showPermissionTip(String title, String content) {
@@ -715,7 +795,7 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
     private boolean isMapPermissionGranted() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    || ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
+                    && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED;
         } else {
             return true;
         }
@@ -1027,6 +1107,58 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         }
     }
 
+    private void initScreenCastEntry() {
+        if (!isScreenCastModelWhitelisted()) {
+            mScreenCastRl.setVisibility(View.GONE);
+            return;
+        }
+        mScreenCastRl.setVisibility(View.VISIBLE);
+        updateScreenCastSwitch(false);
+    }
+
+    private boolean isScreenCastModelWhitelisted() {
+        if (DeviceManager.getInstance().getBoundDeviceModel() != Constants.DEVICE_MODEL_H6) {
+            return false;
+        }
+        com.jueyuantech.venussdk.bean.VNDeviceInfo info = DeviceManager.getInstance().getDeviceInfo();
+        if (info == null) {
+            return false;
+        }
+
+        return "JYTek".equals(info.getManufacturer()) && "H6".equals(info.getModel())
+                && ("jytek".equals(info.getEdition()) || "jyopen".equals(info.getEdition()));
+    }
+
+    private void updateScreenCastSwitch(boolean enabled) {
+        if (mScreenCastSwitcher != null) {
+            mScreenCastSwitcher.setChecked(enabled);
+        }
+    }
+
+    private void toggleScreenCast() {
+        boolean targetEnabled = !mScreenCastOn;
+        if (targetEnabled) {
+            if (!canDrawOverlays()) {
+                updateScreenCastSwitch(false);
+                showOverlayPermissionConfirmDialog();
+                return;
+            }
+            mScreenCastOn = true;
+            updateScreenCastSwitch(true);
+            requestScreenCastFloatingShow();
+        } else {
+            mScreenCastOn = false;
+            updateScreenCastSwitch(false);
+            requestScreenCastFloatingHide();
+        }
+    }
+
+    private void requestScreenCastFloatingHide() {
+        Intent intent = new Intent(this, HomeService.class);
+        intent.setAction(HomeService.ACTION_SCREEN_CAST_FLOATING_HIDE);
+        startService(intent);
+    }
+
     private void showOverlayPermissionConfirmDialog() {
         if (mOverlayPermissionDialog != null && mOverlayPermissionDialog.isShowing()) {
             return;
@@ -1036,8 +1168,10 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         View dialogView = inflater.inflate(R.layout.dialog_agreement, null);
         TextView titleTv = dialogView.findViewById(R.id.tv_title);
         titleTv.setText(R.string.permission_dialog_overlay_title);
+        titleTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.title_color_dark));
         TextView contentTv = dialogView.findViewById(R.id.tv_content);
         contentTv.setText(R.string.permission_dialog_overlay_content);
+        contentTv.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.title_color_dark));
         Button positiveBtn = dialogView.findViewById(R.id.btn_positive);
         positiveBtn.setText(R.string.btn_sure);
         positiveBtn.setOnClickListener(new View.OnClickListener() {
@@ -1051,6 +1185,8 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         });
         Button negativeBtn = dialogView.findViewById(R.id.btn_negative);
         negativeBtn.setText(R.string.btn_cancel);
+        negativeBtn.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.blue_button_bg));
+        negativeBtn.setBackgroundResource(R.drawable.bg_secondary_action);
         negativeBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1109,13 +1245,13 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         startService(intent);
     }
 
-    private void requestVnTwinFloatingShow() {
+    private void requestScreenCastFloatingShow() {
         if (!canDrawOverlays()) {
             showOverlayPermissionConfirmDialog();
             return;
         }
         Intent intent = new Intent(this, HomeService.class);
-        intent.setAction(HomeService.ACTION_VNTWIN_FLOATING_SHOW);
+        intent.setAction(HomeService.ACTION_SCREEN_CAST_FLOATING_SHOW);
         startService(intent);
     }
 
@@ -1152,6 +1288,9 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                 mBtStateTv.setText(R.string.bt_state_disconnected);
                 mBtStateTv.setTextColor(getResources().getColor(R.color.gray_700));
                 mBtStateIv.setImageResource(R.drawable.ic_device_state_disconnected);
+                if (mHowToConnectTv != null) {
+                    mHowToConnectTv.setVisibility(View.GONE);
+                }
 
                 hideBgPermissionTip();
                 mBatteryLevelRl.setVisibility(View.GONE);
@@ -1161,6 +1300,9 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                 mBtStateTv.setText(R.string.bt_state_connected);
                 mBtStateTv.setTextColor(getResources().getColor(R.color.venus_green));
                 mBtStateIv.setImageResource(R.drawable.ic_device_state_connected);
+                if (mHowToConnectTv != null) {
+                    mHowToConnectTv.setVisibility(View.GONE);
+                }
 
                 updateBgPermissionTip();
                 mBatteryLevelRl.setVisibility(View.VISIBLE);
@@ -1169,6 +1311,9 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                 mBtStateTv.setText(R.string.bt_state_search_connecting);
                 mBtStateTv.setTextColor(getResources().getColor(R.color.venus_green));
                 mBtStateIv.setImageResource(R.drawable.ic_device_state_connectting);
+                if (mHowToConnectTv != null) {
+                    mHowToConnectTv.setVisibility(View.VISIBLE);
+                }
 
                 hideBgPermissionTip();
                 mBatteryLevelRl.setVisibility(View.GONE);
@@ -1186,6 +1331,9 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                 }
                 mBtStateTv.setTextColor(getResources().getColor(R.color.venus_green));
                 mBtStateIv.setImageResource(R.drawable.ic_device_state_connectting);
+                if (mHowToConnectTv != null) {
+                    mHowToConnectTv.setVisibility(View.GONE);
+                }
 
                 hideBgPermissionTip();
                 mBatteryLevelRl.setVisibility(View.GONE);
@@ -1195,6 +1343,9 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                 mBtStateTv.setText(R.string.bt_state_disconnected);
                 mBtStateTv.setTextColor(getResources().getColor(R.color.gray_700));
                 mBtStateIv.setImageResource(R.drawable.ic_device_state_disconnected);
+                if (mHowToConnectTv != null) {
+                    mHowToConnectTv.setVisibility(View.GONE);
+                }
 
                 hideBgPermissionTip();
                 mBatteryLevelRl.setVisibility(View.GONE);
@@ -1211,6 +1362,7 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
             hideBgPermissionTip();
             disableTouchpadFloatingIfEnabled();
         }
+        initScreenCastEntry();
     }
 
     private void updateManualConnectButton(int stage) {
@@ -1270,8 +1422,8 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         if (mBgPermissionTipTv == null) {
             return;
         }
-        boolean notificationEnabled = BackgroundPermissionActivity.isNotificationEnabled(this);
-        boolean batteryUnrestricted = BackgroundPermissionActivity.isBatteryUnrestricted(this);
+        boolean notificationEnabled = PermissionUtil.isNotificationEnabled(this);
+        boolean batteryUnrestricted = PermissionUtil.isBatteryUnrestricted(this);
 
         if (notificationEnabled && batteryUnrestricted) {
             mBgPermissionTipTv.setVisibility(View.GONE);
@@ -1323,6 +1475,9 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         mBtStateTv.setText(R.string.bt_state_search_connecting);
         mBtStateTv.setTextColor(getResources().getColor(R.color.venus_green));
         mBtStateIv.setImageResource(R.drawable.ic_device_state_connectting);
+        if (mHowToConnectTv != null) {
+            mHowToConnectTv.setVisibility(View.VISIBLE);
+        }
     }
 
     private void toProfileAct() {
@@ -1360,10 +1515,6 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
     }
 
     private void toMapAct() {
-        //Intent intent = new Intent(getActivity(), NaviActivity.class);
-        //intent.putExtra("useInnerVoice", false);
-        //startActivity(intent);
-
         // 这一步操作就设置高德地图中的隐私合规，不然可能会出现地图无法正确加载的问题
         MapsInitializer.updatePrivacyShow(this, true, true);
         MapsInitializer.updatePrivacyAgree(this, true);
@@ -1447,11 +1598,11 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
                                 this,
                                 blockingViewId,
                                 () -> runOnUiThread(proceed),
-                                msg -> runOnUiThread(() -> ToastUtil.toast(
-                                        this,
-                                        msg == null || msg.isEmpty()
-                                                ? getString(R.string.tips_remote_view_switch_failed)
-                                                : msg
+                                (code, msg) -> runOnUiThread(() -> UserPromptHelper.showSetViewFailure(
+                                        HomeActivity.this,
+                                        "home.setView",
+                                        code,
+                                        msg
                                 ))
                         ))
                 .setNegativeButton(R.string.btn_cancel, null)

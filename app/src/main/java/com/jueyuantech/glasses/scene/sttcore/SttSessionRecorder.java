@@ -10,6 +10,7 @@ import com.jueyuantech.glasses.bean.SpeechMessage;
 import com.jueyuantech.glasses.bean.SpeechSession;
 import com.jueyuantech.glasses.db.DBHelper;
 import com.jueyuantech.glasses.scene.speech.process.audiototext.AudioToTextResult;
+import com.jueyuantech.glasses.util.AccumulatedDurationTracker;
 import com.jueyuantech.glasses.util.LogUtil;
 
 import java.io.File;
@@ -34,6 +35,7 @@ final class SttSessionRecorder {
     private final Context appContext;
     private final DBHelper dbHelper;
     private final ExecutorService fileIoExecutor = Executors.newSingleThreadExecutor();
+    private final AccumulatedDurationTracker durationTracker = new AccumulatedDurationTracker();
 
     private SessionRuntime currentRuntime;
 
@@ -81,6 +83,15 @@ final class SttSessionRecorder {
                 sessionDir == null ? null : sessionDir.getAbsolutePath(),
                 null
         );
+        durationTracker.onStarted();
+    }
+
+    void onSessionPaused() {
+        durationTracker.onPaused();
+    }
+
+    void onSessionResumed() {
+        durationTracker.onResumed();
     }
 
     void onAudioFrame(@Nullable String channelId, @NonNull byte[] pcm) {
@@ -143,6 +154,8 @@ final class SttSessionRecorder {
             return;
         }
         runtime.acceptingFrames = false;
+        durationTracker.onStopped();
+        final long finalDurationMs = durationTracker.getElapsedMs();
         long endTimeMs = System.currentTimeMillis();
         fileIoExecutor.execute(() -> {
             closeOutputs(runtime);
@@ -155,6 +168,7 @@ final class SttSessionRecorder {
                     runtime.sessionId,
                     runtime.startTimeMs,
                     endTimeMs,
+                    finalDurationMs,
                     success ? SESSION_STATE_COMPLETED : SESSION_STATE_ERROR
             );
         });
