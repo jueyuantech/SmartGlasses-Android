@@ -17,6 +17,7 @@ import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -31,6 +32,8 @@ import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
+import com.jueyuantech.glasses.scene.speech.config.ui.SpeechLanguageConfigFragment;
+import com.jueyuantech.glasses.scene.sttcore.SttSceneValues;
 import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.glasses.util.Utils;
 import com.jueyuantech.venussdk.VNConstant;
@@ -49,11 +52,14 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
     private static final int SUMMARY_MAX_LENGTH = 20;
 
     private ImageView backIv;
+    private ImageView settingsIv;
     private TextView titleTv;
     private TextView deleteActionTv;
     private ListView recordLv;
     private TextView emptyTv;
     private Button recordBtn;
+    private LinearLayout languageRow;
+    private TextView currentLanguageTv;
 
     private MinutesRepository repository;
     private final List<MinutesRecord> records = new ArrayList<>();
@@ -75,6 +81,7 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
             reloadRecords();
         }
         updateRecordButton();
+        refreshLanguageRow();
         if (snapshot.getErrorMessage() != null && !snapshot.getErrorMessage().isEmpty()) {
             ToastUtil.toast(this, snapshot.getErrorMessage());
         }
@@ -161,16 +168,22 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
         repository = new MinutesRepository(this);
 
         backIv = findViewById(R.id.iv_back);
+        settingsIv = findViewById(R.id.iv_settings);
         titleTv = findViewById(R.id.tv_title);
         deleteActionTv = findViewById(R.id.tv_action_delete);
         recordLv = findViewById(R.id.lv_minutes);
         emptyTv = findViewById(R.id.tv_empty);
         recordBtn = findViewById(R.id.btn_record_toggle);
+        languageRow = findViewById(R.id.ll_language_select);
+        currentLanguageTv = findViewById(R.id.tv_current_language);
 
         backIv.setOnClickListener(this);
+        settingsIv.setOnClickListener(this);
         deleteActionTv.setOnClickListener(this);
         recordBtn.setOnClickListener(this);
+        languageRow.setOnClickListener(this);
         titleTv.setText(R.string.minutes_title);
+        refreshLanguageRow();
 
         adapter = new MinutesListAdapter(this, records);
         recordLv.setAdapter(adapter);
@@ -214,6 +227,7 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
         super.onResume();
         MinutesStore.getInstance().addListener(storeListener);
         reloadRecords();
+        refreshLanguageRow();
     }
 
     @Override
@@ -237,6 +251,13 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
         int viewId = v.getId();
         if (viewId == R.id.iv_back) {
             onBackPressed();
+        } else if (viewId == R.id.iv_settings) {
+            startActivity(new Intent(this, MinutesSettingsActivity.class));
+        } else if (viewId == R.id.ll_language_select) {
+            if (isBusyRecording()) {
+                return;
+            }
+            showLanguageDialog();
         } else if (viewId == R.id.tv_action_delete) {
             confirmDeleteSelected();
         } else if (viewId == R.id.btn_record_toggle) {
@@ -458,10 +479,36 @@ public class MinutesActivity extends AppCompatActivity implements View.OnClickLi
                 ? getString(R.string.minutes_selection_title, selectedRecordIds.size())
                 : getString(R.string.minutes_title));
         deleteActionTv.setVisibility(selectionMode ? View.VISIBLE : View.GONE);
+        settingsIv.setVisibility(View.GONE);
         recordBtn.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+        if (languageRow != null) {
+            languageRow.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+        }
         boolean canDelete = selectionMode && !selectedRecordIds.isEmpty();
         deleteActionTv.setEnabled(canDelete);
         deleteActionTv.setAlpha(canDelete ? 1f : 0.4f);
+    }
+
+    private void refreshLanguageRow() {
+        if (languageRow == null || currentLanguageTv == null) {
+            return;
+        }
+        boolean busy = isBusyRecording();
+        languageRow.setEnabled(!busy);
+        languageRow.setAlpha(busy ? 0.5f : 1f);
+        currentLanguageTv.setText(MinutesLanguageStore.getDisplayTitle(this, null));
+    }
+
+    private void showLanguageDialog() {
+        String currentLangId = MinutesLanguageStore.getSelectedLanguageId(this);
+        SpeechLanguageConfigFragment fragment = SpeechLanguageConfigFragment.newInstance(
+                SttSceneValues.OWNER_MINUTES, currentLangId);
+        fragment.setExternalSelectionListener(languageId -> {
+            MinutesLanguageStore.setSelectedLanguageId(languageId);
+            refreshLanguageRow();
+        });
+        fragment.setListener(() -> refreshLanguageRow());
+        fragment.show(getSupportFragmentManager(), "minutesLanguageConfig");
     }
 
     private void updateRecordButton() {

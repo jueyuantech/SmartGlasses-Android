@@ -1,6 +1,7 @@
 package com.jueyuantech.glasses.common;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Intent;
 import android.bluetooth.BluetoothAdapter;
 import android.content.Context;
@@ -71,7 +72,7 @@ public final class UserPromptHelper {
         ToastUtil.toast(context, promptResId);
     }
 
-    public static void applyDefaultDialogWidth(@NonNull Activity activity, @Nullable AlertDialog dialog) {
+    public static void applyDefaultDialogWidth(@NonNull Activity activity, @Nullable Dialog dialog) {
         if (dialog == null || dialog.getWindow() == null) {
             return;
         }

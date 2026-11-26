@@ -42,6 +42,12 @@ import java.util.Locale;
 
 public class PrompterProLiveActivity extends AppCompatActivity implements View.OnClickListener {
 
+    private static boolean sLiveActivityForeground = false;
+
+    public static boolean isLiveActivityForeground() {
+        return sLiveActivityForeground;
+    }
+
     private static final String EXTRA_FILE_PATH = "extra_file_path";
     private static final String EXTRA_AUTO_START = "extra_auto_start";
     private static final String EXTRA_START_LINE = "extra_start_line";
@@ -281,6 +287,7 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
     @Override
     protected void onResume() {
         super.onResume();
+        sLiveActivityForeground = true;
         int newFont = loadFontLevel();
         if (newFont != mFontLevel) {
             mFontLevel = newFont;
@@ -295,6 +302,7 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
     @Override
     protected void onStop() {
         super.onStop();
+        sLiveActivityForeground = false;
         if (mServiceBound && mService != null) {
             mService.removeSeekListener(mSeekListener);
             mService.removeFollowHighlightListener(mFollowHighlightListener);
@@ -662,12 +670,14 @@ public class PrompterProLiveActivity extends AppCompatActivity implements View.O
 
             @Override
             public void onError(int code, String msg) {
-                runOnUiThread(() -> UserPromptHelper.showSetViewFailure(
-                        PrompterProLiveActivity.this,
-                        "prompter.live.setView",
-                        code,
-                        msg
-                ));
+                runOnUiThread(() -> {
+                    UserPromptHelper.showSetViewFailure(
+                            PrompterProLiveActivity.this,
+                            "prompter.live.setView",
+                            code,
+                            msg
+                    );
+                });
             }
         });
     }

@@ -2,8 +2,6 @@ package com.jueyuantech.glasses.amap.sync;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -42,7 +40,6 @@ final class EnhancedNavSyncAgent implements NavSyncAgent {
     private static final long MIN_UPDATE_INTERVAL_MS = 500L;
     private static final long MIN_MAP_UPDATE_INTERVAL_MS = 1000L;
     private static final long CRUISING_UPDATE_INTERVAL_MS = 1000L;
-    private static final long ARRIVAL_DISPLAY_DURATION_MS = 3000L;
     private static final double ROAD_PREFETCH_DISTANCE_METERS = 400.0;
     private static final int MAP_POSITION_NONE = 0xFF;
 
@@ -50,8 +47,6 @@ final class EnhancedNavSyncAgent implements NavSyncAgent {
     private final PhoneSpeedTracker phoneSpeedTracker;
     private final RoadRepository roadRepository;
     private final ExecutorService mapExecutor = Executors.newSingleThreadExecutor();
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final Runnable enterCruisingStateTask = this::enterCruisingStateAfterArrival;
 
     private boolean viewOpened;
     private boolean navStarted;
@@ -149,7 +144,6 @@ final class EnhancedNavSyncAgent implements NavSyncAgent {
         if (!viewOpened || started) {
             return;
         }
-        mainHandler.removeCallbacks(enterCruisingStateTask);
         phoneSpeedTracker.stop();
         if (finished && !sink.setState(idleData(NavTextFormatter.formatSpeed(0f)))) {
             return;
@@ -170,7 +164,10 @@ final class EnhancedNavSyncAgent implements NavSyncAgent {
         }
     }
 
-    /** 到达目的地：下发到达态，清空小地图，3 秒后回到巡航速度表。 */
+    /**
+     * 到达目的地：下发到达态并清空小地图，到达页的驻留时长与回主页面由宿主（NaviActivity）负责，
+     * 这里不再补发巡航速度表，避免与切主视图抢帧。
+     */
     private synchronized void finish() {
         if (finished || !started) {
             return;
@@ -187,14 +184,10 @@ final class EnhancedNavSyncAgent implements NavSyncAgent {
         if (mapEnabled) {
             sendEmptyMap();
         }
-        phoneSpeedTracker.start();
-        mainHandler.removeCallbacks(enterCruisingStateTask);
-        mainHandler.postDelayed(enterCruisingStateTask, ARRIVAL_DISPLAY_DURATION_MS);
     }
 
     private synchronized void close() {
         closed = true;
-        mainHandler.removeCallbacks(enterCruisingStateTask);
         phoneSpeedTracker.stop();
         ++mapGeneration;
         mapExecutor.shutdownNow();
@@ -223,16 +216,6 @@ final class EnhancedNavSyncAgent implements NavSyncAgent {
 
         sink.setState(activeData(info, iconBytes));
         sendMiniMap(path, now);
-    }
-
-    private synchronized void enterCruisingStateAfterArrival() {
-        if (closed || started || !finished) {
-            return;
-        }
-        if (sink.setState(idleData(NavTextFormatter.formatSpeed(cruisingSpeedKmh)))) {
-            finished = false;
-            lastCruisingSentAtMs = SystemClock.elapsedRealtime();
-        }
     }
 
     private synchronized void onPhoneSpeedChanged(float speedKmh) {

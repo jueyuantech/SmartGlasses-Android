@@ -32,6 +32,18 @@
             android:textSize="25dip"
             android:textStyle="bold" />
 
+        <ImageView
+            android:id="@+id/iv_settings"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="20dp"
+            android:padding="5dp"
+            android:src="@drawable/baseline_settings_24"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/tv_action_delete"
             android:layout_width="wrap_content"
@@ -48,11 +60,40 @@
     </RelativeLayout>
 
     <LinearLayout
+        android:id="@+id/ll_language_select"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:layout_below="@id/rl_container_header"
         android:layout_marginHorizontal="20dp"
-        android:layout_marginTop="25dp"
+        android:layout_marginTop="15dp"
+        android:background="@drawable/bg_body"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="14dp">
+
+        <TextView
+            android:id="@+id/tv_current_language"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.AppCompat.Small" />
+
+        <ImageView
+            android:id="@+id/iv_language_arrow"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="6dp"
+            android:src="@drawable/baseline_arrow_forward_24" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_below="@id/ll_language_select"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="15dp"
         android:layout_marginBottom="20dp"
         android:orientation="vertical">
 

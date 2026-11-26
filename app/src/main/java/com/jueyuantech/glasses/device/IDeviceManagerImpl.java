@@ -33,6 +33,12 @@ interface IDeviceManagerImpl {
 
         void onBatteryChanged(int battery);
 
+        /**
+         * 眼镜亮度变化被动上报（自动亮度触发）。默认空实现以兼容旧实现。
+         */
+        default void onBrightnessChanged(int brightness) {
+        }
+
         void onViewChanged(int venusView);
 
         void onTouchEvent(int event);

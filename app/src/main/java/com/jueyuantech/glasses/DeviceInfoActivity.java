@@ -15,10 +15,12 @@ import android.bluetooth.le.ScanSettings;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelUuid;
 import android.os.SystemClock;
+import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.util.SparseArray;
 import android.view.Gravity;
@@ -58,6 +60,7 @@ import com.jueyuantech.glasses.scene.ota.CaseBleGattClient;
 import com.jueyuantech.glasses.scene.ota.OtaByCaseActivity;
 import com.jueyuantech.glasses.scene.ota.OtaByCaseService;
 import com.jueyuantech.glasses.scene.ota.OtaForGlassesActivity;
+import com.jueyuantech.glasses.scene.ota.OtaForGlassesService;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.OtaErrorLocalizer;
 import com.jueyuantech.glasses.util.MmkvUtil;
@@ -66,6 +69,9 @@ import com.jueyuantech.glasses.util.VersionUtil;
 import com.jueyuantech.venussdk.VNCommon;
 import com.jueyuantech.venussdk.bean.VNDeviceInfo;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -85,6 +91,8 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
     private static final int PERMISSION_REQUEST_CODE_CASE_SCAN = 101;
     private static final long SCAN_TIMEOUT_MS = 10_000L;
     private static final long CASE_BATTERY_TIMEOUT_MS = 30_000L;
+    /** 本地升级包拷贝到的私有子目录名。 */
+    private static final String LOCAL_PACKAGE_TEMP_DIR = "VenusOTATemp";
 
     private ImageView mBackIv;
     private ImageView mDeviceIv;
@@ -103,6 +111,8 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
 
     private RelativeLayout mFirmwareRl, mBthRl;
     private TextView mFirmwareActionTv, mFirmwareTv, mBthTv;
+    /** 本地固件升级入口（调试用）：仅工程开关打开且机型为 H6 时显示。 */
+    private TextView mFirmwareLocalUpgradeTv;
     private View mFirmwareUpdateDotView;
 
     private RelativeLayout mCaseContainerRl;
@@ -141,6 +151,13 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
                     pendingScanAfterBluetoothEnable = false;
                     ToastUtil.toast(getApplicationContext(), getString(R.string.ota_toast_bt_disabled));
                 }
+            });
+    private final ActivityResultLauncher<String[]> localPackagePickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri == null) {
+                    return;
+                }
+                handleLocalPackagePicked(uri);
             });
     private final Runnable scanTimeoutRunnable = new Runnable() {
         @Override
@@ -239,6 +256,8 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
         mFirmwareActionTv = findViewById(R.id.tv_firmware_action);
         mFirmwareActionTv.setOnClickListener(this);
         mFirmwareActionTv.setOnLongClickListener(this);
+        mFirmwareLocalUpgradeTv = findViewById(R.id.tv_firmware_local_upgrade);
+        mFirmwareLocalUpgradeTv.setOnClickListener(this);
         mFirmwareTv = findViewById(R.id.tv_firmware);
         mFirmwareUpdateDotView = findViewById(R.id.view_firmware_update_dot);
         mBthTv = findViewById(R.id.tv_bth);
@@ -297,6 +316,7 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
             refreshVersionTexts();
         }
         refreshFirmwareActionText();
+        refreshLocalUpgradeEntryVisibility();
         refreshSystemRecoveryVisibility(isBound, boundModel);
         refreshCaseView();
     }
@@ -345,6 +365,9 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
                     return;
                 }
                 getLatestFw();
+                break;
+            case R.id.tv_firmware_local_upgrade:
+                onLocalUpgradeTap();
                 break;
             case R.id.tv_edition:
                 onEditionTap();
@@ -498,6 +521,132 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
         if (mFirmwareUpdateDotView != null) {
             mFirmwareUpdateDotView.setVisibility(hasNewVersion ? View.VISIBLE : View.GONE);
         }
+    }
+
+    /** 本地升级入口显隐：工程页开关打开且机型为 H6 时显示。 */
+    private void refreshLocalUpgradeEntryVisibility() {
+        if (mFirmwareLocalUpgradeTv == null) {
+            return;
+        }
+        boolean enabled = FirmwareUpdateNoticeManager.isLocalUpgradeEntryEnabled();
+        boolean isH6 = Constants.DEVICE_MODEL_H6 == DeviceManager.getInstance().getBoundDeviceModel();
+        mFirmwareLocalUpgradeTv.setVisibility(enabled && isH6 ? View.VISIBLE : View.GONE);
+    }
+
+    /** 本地升级入口点击：选择本地升级包 → 拷贝到私有目录 → 拉起升级页。 */
+    private void onLocalUpgradeTap() {
+        if (Constants.DEVICE_MODEL_H6 != DeviceManager.getInstance().getBoundDeviceModel()) {
+            return;
+        }
+        if (!DeviceManager.getInstance().isDeviceConnected()) {
+            ToastUtil.toast(this, R.string.toast_device_not_connected);
+            return;
+        }
+        localPackagePickerLauncher.launch(new String[]{"*/*"});
+    }
+
+    private void handleLocalPackagePicked(@NonNull Uri uri) {
+        ToastUtil.toast(this, R.string.ota_local_package_importing);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final File copied = copyUriToLocalPackageDir(uri);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) {
+                            return;
+                        }
+                        if (copied == null) {
+                            ToastUtil.toast(getApplicationContext(), R.string.ota_local_package_copy_failed);
+                            return;
+                        }
+                        toLocalUpgradeAct(copied.getAbsolutePath());
+                    }
+                });
+            }
+        }).start();
+    }
+
+    @Nullable
+    private File copyUriToLocalPackageDir(@NonNull Uri uri) {
+        InputStream in = null;
+        FileOutputStream out = null;
+        try {
+            File dir = new File(getExternalFilesDir(null), LOCAL_PACKAGE_TEMP_DIR);
+            if (!dir.exists() && !dir.mkdirs()) {
+                return null;
+            }
+            String name = queryDisplayName(uri);
+            if (TextUtils.isEmpty(name)) {
+                name = "local_ota_package.bin";
+            }
+            File dst = new File(dir, name);
+            in = getContentResolver().openInputStream(uri);
+            if (in == null) {
+                return null;
+            }
+            out = new FileOutputStream(dst);
+            byte[] buf = new byte[8192];
+            int len;
+            while ((len = in.read(buf)) > 0) {
+                out.write(buf, 0, len);
+            }
+            out.flush();
+            return dst;
+        } catch (Exception e) {
+            LogUtil.e("local package copy failed: " + e);
+            return null;
+        } finally {
+            try {
+                if (in != null) {
+                    in.close();
+                }
+            } catch (Exception ignored) {
+            }
+            try {
+                if (out != null) {
+                    out.close();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Nullable
+    private String queryDisplayName(@NonNull Uri uri) {
+        android.database.Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (idx >= 0) {
+                    return cursor.getString(idx);
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        return null;
+    }
+
+    /** 以「本地包」形态进入直连升级页：不改动云端状态，仅停止在途静默任务避免并发。 */
+    private void toLocalUpgradeAct(@NonNull String packagePath) {
+        if (!DeviceManager.getInstance().isDeviceConnected()) {
+            ToastUtil.toast(this, R.string.toast_device_not_connected);
+            return;
+        }
+        OtaForGlassesService.sendAction(this, OtaForGlassesService.ACTION_SILENT_CANCEL);
+        Intent intent = new Intent(this, OtaForGlassesActivity.class);
+        intent.putExtra("ota_type", OtaForGlassesActivity.OTA_TYPE_1);
+        intent.putExtra(OtaForGlassesActivity.EXTRA_LOCAL_PACKAGE, true);
+        intent.putExtra(OtaForGlassesService.EXTRA_PACKAGE_PATH, packagePath);
+        startActivity(intent);
+        finish();
     }
 
     private void showFirmwareIdInputDialog() {
@@ -799,9 +948,13 @@ public class DeviceInfoActivity extends AppCompatActivity implements View.OnClic
             ToastUtil.toast(DeviceInfoActivity.this, R.string.toast_device_not_connected);
             return;
         }
+        // 需求 2.3.1（场景 S3）：用户手动走直连升级时，先停止并清除「在途」静默任务（一律清除重来、不做续传）。
+        // 若静默已完成（就绪包待升级），Service 侧会识别为「无在途任务」而忽略，保护「静默就绪」不被误清。
+        OtaForGlassesService.sendAction(this, OtaForGlassesService.ACTION_SILENT_CANCEL);
         Intent intent = new Intent(this, OtaForGlassesActivity.class);
         intent.putExtra("ota_type", OtaForGlassesActivity.OTA_TYPE_1);
         intent.putExtra("ota_fw_info_h6", latestFwInfoV2);
+        intent.putExtra("extra_manual_takeover", true);
         startActivity(intent);
         finish();
     }

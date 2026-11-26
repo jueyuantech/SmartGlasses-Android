@@ -1,6 +1,7 @@
 package com.jueyuantech.glasses.scene.assistant;
 
 import static com.jueyuantech.glasses.common.Constants.ASSISTANT_TTS_DEFAULT;
+import static com.jueyuantech.glasses.common.Constants.ASSISTANT_TTS_DISABLED;
 import static com.jueyuantech.glasses.common.Constants.ASSISTANT_TTS_ENABLED;
 import static com.jueyuantech.glasses.common.Constants.ASSISTANT_CONTINUOUS_DIALOG_DEFAULT;
 import static com.jueyuantech.glasses.common.Constants.ASSISTANT_CONTINUOUS_DIALOG_ENABLED;
@@ -137,7 +138,7 @@ public class AssistantSettingsFragment extends BottomSheetDialogFragment impleme
         mTtsSwitch.setOnCheckedChangeListener(null);
         mTtsSwitch.setChecked(enabled);
         mTtsSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            int value = isChecked ? ASSISTANT_TTS_ENABLED : ASSISTANT_TTS_DEFAULT;
+            int value = isChecked ? ASSISTANT_TTS_ENABLED : ASSISTANT_TTS_DISABLED;
             MmkvUtil.encode(MMKV_ASSISTANT_TTS_KEY, value);
             notifySettingsChanged();
         });

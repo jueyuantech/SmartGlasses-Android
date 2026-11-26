@@ -44,6 +44,7 @@ import androidx.core.content.ContextCompat;
 
 import com.jueyuantech.glasses.MyApplication;
 import com.jueyuantech.glasses.R;
+import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.util.LogUtil;
 
 import java.nio.ByteBuffer;
@@ -685,9 +686,9 @@ public class OtaByCaseTestActivity extends AppCompatActivity implements CaseOtaS
             listView.setLayoutParams(params);
             listView.setDividerHeight(dpToPx(2));
         }
+        UserPromptHelper.applyDefaultDialogWidth(this, dialog);
         if (dialog.getWindow() != null) {
             WindowManager.LayoutParams lp = dialog.getWindow().getAttributes();
-            lp.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.75f);
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             dialog.getWindow().setAttributes(lp);
         }

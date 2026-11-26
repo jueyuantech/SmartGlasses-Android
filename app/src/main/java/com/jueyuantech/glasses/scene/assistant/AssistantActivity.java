@@ -284,14 +284,23 @@ public class AssistantActivity extends VenusAppBaseActivity implements View.OnCl
     private void renderSnapshot(@NonNull AssistantSceneSnapshot snapshot) {
         messageBeen.clear();
         ChatMessageBean transientGreeting = buildTransientGreetingMessage();
+        boolean skippedStoreGreeting = false;
         if (transientGreeting != null) {
             messageBeen.add(transientGreeting);
         }
         for (AssistantSceneMessage message : snapshot.getMessages()) {
             ChatMessageBean chatMessage = toChatMessage(message);
-            if (chatMessage != null) {
-                messageBeen.add(chatMessage);
+            if (chatMessage == null) {
+                continue;
             }
+            // 有 transient greeting 时，跳过 store 里第一条 assistant 消息（同一条 greeting），
+            // 避免 transient + store 叠加显示两条。
+            if (transientGreeting != null && !skippedStoreGreeting
+                    && message.getType() == AssistantSceneMessage.TYPE_ASSISTANT) {
+                skippedStoreGreeting = true;
+                continue;
+            }
+            messageBeen.add(chatMessage);
         }
         chatAdapter.notifyDataSetChanged();
         if (!messageBeen.isEmpty()) {

@@ -53,6 +53,10 @@ public final class AssistantController {
     private static final String DIALOG_TAG = "VoiceAssistantBottomSheet";
     private static final long NO_INPUT_CLOSE_DELAY_MS = 2000L;
     private static final long CONTINUOUS_NO_INPUT_CLOSE_DELAY_MS = 5000L;
+    // 全屏模式下 KWS 唤醒后无语音输入，延时自动关闭弹窗（给用户足够时间按键说话）。
+    private static final long FULLSCREEN_NO_INPUT_CLOSE_DELAY_MS = 10000L;
+    // push-to-talk 模式 TTS 播完后，语音超时的等待时间。
+    private static final long POST_ANSWER_NO_INPUT_TIMEOUT_MS = 8000L;
     private static final int BRIGHTNESS_MIN = 3;
     private static final int BRIGHTNESS_MAX = 255;
     private static final int DEFAULT_BRIGHTNESS = 128;
@@ -194,6 +198,34 @@ public final class AssistantController {
         @Override
         public void run() {
             onAssistantClose();
+        }
+    };
+    // push-to-talk 模式下 TTS 播完后 SDK 不启动 VAD（vad_started=false），不会触发 onSpeechTimeout。
+    // 此 runnable 在 onAnswerOutputCompleted 后延时8 秒
+    // 显示"没听见"到眼镜端左侧，再延时 10 秒自动关闭弹窗。用户按键说话时取消。
+    private final Runnable postAnswerNoInputTimeoutRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!pendingOpen || roundFailureHandled) {
+                return;
+            }
+            roundFailureHandled = true;
+            String retryHint = getStageString(R.string.assistant_no_input_retry_hint);
+            if (greetingReplaceable && !TextUtils.isEmpty(greetingDeviceMsgId)) {
+                replaceGreetingMessage(retryHint);
+            } else {
+                AssistantSceneStore.getInstance().onAnswerText(retryHint, true);
+                sendNoInputRetryHintToGlasses(retryHint);
+            }
+            noInputRetryHintOnGlasses = true;
+            setUiState(new UiState(
+                    AssistantStage.NO_INPUT_CLOSE,
+                    getStageString(R.string.assistant_stage_no_input_close),
+                    uiState.questionText,
+                    retryHint,
+                    false
+            ));
+            mainHandler.postDelayed(closeAfterNoInputRunnable, FULLSCREEN_NO_INPUT_CLOSE_DELAY_MS);
         }
     };
     private final Runnable enterListeningAfterCaptureReadyRunnable = new Runnable() {
@@ -918,6 +950,7 @@ public final class AssistantController {
                 return;
             }
             mainHandler.removeCallbacks(closeAfterNoInputRunnable);
+            mainHandler.removeCallbacks(postAnswerNoInputTimeoutRunnable);
 
             if (shouldAutoStartContinuousListening()) {
                 handleContinuousPrimaryAction();
@@ -972,6 +1005,7 @@ public final class AssistantController {
                 return;
             }
             mainHandler.removeCallbacks(closeAfterNoInputRunnable);
+            mainHandler.removeCallbacks(postAnswerNoInputTimeoutRunnable);
             resetAutoPressState(true);
             recordPressDown = false;
             recordStartTriggered = false;
@@ -1048,6 +1082,7 @@ public final class AssistantController {
         if (mode == StartMode.autoTap) {
             recordPressDown = false;
             pendingFreshContinuousRound = true;
+            autoPressGreetingPending = false;
         }
         if (currentInputMode == INPUT_MODE_TEXT) {
             setUiState(new UiState(AssistantStage.READY, getReadyStageText(), "", "", false));
@@ -1199,6 +1234,20 @@ public final class AssistantController {
         sendAssistantSttInfo(VNConstant.SttInfo.Area.CENTER, VNConstant.SttInfo.ActionType.NEW, VNConstant.SttInfo.MsgType.HINT, msg, "", false);
     }
 
+    /**
+     * 「没听见，按住说话再试一次」发到眼镜端。
+     * 用 MsgType.HINT + Area.LEFT：HINT 是提示消息，按 SDK 文档不进历史显示，
+     */
+    private void sendNoInputRetryHintToGlasses(@NonNull final String retryHint) {
+        LogUtil.i("assistant no-input hint: send HINT area=LEFT msgId=assistant_h_*");
+        sendAssistantSttInfo(
+                VNConstant.SttInfo.Area.LEFT,
+                VNConstant.SttInfo.ActionType.NEW,
+                VNConstant.SttInfo.MsgType.HINT,
+                retryHint, "", false,
+                "assistant_h_" + System.currentTimeMillis());
+    }
+
     private void handleNoInput() {
         if (roundFailureHandled) {
             LogUtil.i("assistant handleNoInput ignored: round already settled");
@@ -1230,26 +1279,19 @@ public final class AssistantController {
         }
         if (shouldKeepAssistantOpenAfterNoInput()) {
             String retryHint = getStageString(R.string.assistant_no_input_retry_hint);
-            // "没听见"是 AI 提示，必须发到眼镜端左侧（Area.LEFT / MsgType.STT）。
-            // noInputRetryHintOnGlasses 防止连续超时重复推送。
             if (!noInputRetryHintOnGlasses) {
                 if (greetingReplaceable && !TextUtils.isEmpty(greetingDeviceMsgId)) {
                     replaceGreetingMessage(retryHint);
                 } else {
                     AssistantSceneStore.getInstance().onAnswerText(retryHint, true);
-                    sendAssistantSttInfo(
-                            VNConstant.SttInfo.Area.LEFT,
-                            VNConstant.SttInfo.ActionType.NEW,
-                            VNConstant.SttInfo.MsgType.STT,
-                            retryHint, "", true, null);
+                    sendNoInputRetryHintToGlasses(retryHint);
                 }
                 noInputRetryHintOnGlasses = true;
-            } else {
-                LogUtil.i("assistant no-input retry hint already on glasses, skip duplicate sync");
             }
             lastLocalNoInputAt = System.currentTimeMillis();
             bailianSession.stopSpeech();
             prepareManualVoiceReadyState(false, retryHint);
+            mainHandler.postDelayed(closeAfterNoInputRunnable, FULLSCREEN_NO_INPUT_CLOSE_DELAY_MS);
         } else {
             replaceGreetingMessage(getStageString(R.string.assistant_no_input_dismiss_hint));
             bailianSession.stopSpeech();
@@ -1411,6 +1453,7 @@ public final class AssistantController {
             setUiState(new UiState(AssistantStage.READY, getReadyStageText(), uiState.questionText, uiState.answerText, false));
         } else {
             mainHandler.removeCallbacks(closeAfterNoInputRunnable);
+            mainHandler.removeCallbacks(postAnswerNoInputTimeoutRunnable);
             if (pendingOpen) {
                 openWithCurrentInteractionMode();
             }
@@ -1771,6 +1814,9 @@ public final class AssistantController {
                 return;
             }
             if (!shouldAutoStartContinuousListening()) {
+                // push-to-talk 模式下 SDK 不启动 VAD，不会自然触发 onSpeechTimeout。
+                // 手动延时8 秒后，再延时 10 秒自动关闭弹窗。用户按键说话时取消。
+                mainHandler.postDelayed(postAnswerNoInputTimeoutRunnable, POST_ANSWER_NO_INPUT_TIMEOUT_MS);
                 return;
             }
             if (!answerFinished) {

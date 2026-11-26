@@ -225,6 +225,20 @@ public class PrompterProService extends Service {
     private volatile PrompterFileListener mPrompterFileListener;
     private final Object mUploadLock = new Object();
     private volatile String mUploadingFilePath;
+    // 熄屏拦截导致 hide 进度条指令被丢弃时登记，亮屏后补发。
+    private volatile boolean mPendingHideUploadProgress;
+    // 熄屏中断上传的文件路径，亮屏后自动重试；成功或非熄屏错误才停止。
+    @Nullable
+    private volatile String mPendingRetryAfterScreenOn;
+    // 断点续传记录：熄屏时已传到第几个包，亮屏后从这里继续。
+    @Nullable
+    private volatile File mResumeUploadFile;
+    @Nullable
+    private volatile String mResumeUploadAbsPath;
+    @Nullable
+    private volatile VNFile mResumeUploadVnFile;
+    private volatile int mResumeUploadPktCount;
+    private volatile int mResumeUploadNextPktIndex;
     private volatile String mPendingSetFilePath;
     private volatile int mPendingStartLineForNextSetFile = -1;
     private volatile String mPendingStartLineFilePath;
@@ -848,7 +862,72 @@ public class PrompterProService extends Service {
         restoreLastTextLayoutAck();
         ensureDefaultTextLayoutAck();
         DeviceManager.getInstance().addDeviceTouchListener(mDeviceTouchListener);
+        DeviceManager.getInstance().addDeviceStatusListener(mDeviceStatusListener);
     }
+
+    private final DeviceManager.DeviceStatusListener mDeviceStatusListener =
+            new DeviceManager.DeviceStatusListener() {
+                @Override
+                public void onSysStateChanged(int sysState) {
+                    // 熄屏时被拦截的 hide 进度条指令，亮屏后补发一次。
+                    if (sysState == VNConstant.SysState.SCREEN_OFF) return;
+                    if (mPendingHideUploadProgress) {
+                        mPendingHideUploadProgress = false;
+                        DeviceManager.getInstance().requestSetUploadProgressVisible(0, null);
+                        LogUtil.i("prompter: rehide upload progress after screen on");
+                    }
+                    // 熄屏中断的上传，每次亮屏都自动重试；有断点记录就续传，否则从头传。
+                    // 只在提词页仍在前台时重试；用户已退出则放弃。
+                    final String retryPath = mPendingRetryAfterScreenOn;
+                    final File resumeFile = mResumeUploadFile;
+                    final String resumeAbsPath = mResumeUploadAbsPath;
+                    final VNFile resumeVnFile = mResumeUploadVnFile;
+                    final int resumePktCount = mResumeUploadPktCount;
+                    final int resumeNextPktIndex = mResumeUploadNextPktIndex;
+                    if (retryPath != null) {
+                        mMainHandler.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!PrompterProLiveActivity.isLiveActivityForeground()) {
+                                    LogUtil.i("prompter: skip auto retry, live activity not foreground file=" + retryPath);
+                                    return;
+                                }
+                                if (resumeFile != null && resumeAbsPath != null
+                                        && resumeVnFile != null && resumeNextPktIndex > 0) {
+                                    LogUtil.i("prompter: resume upload from pkt "
+                                            + (resumeNextPktIndex + 1) + "/" + resumePktCount
+                                            + " file=" + resumeAbsPath);
+                                    // 熄屏后眼镜端 view 已回 home，续传成功前先切回 prompter，
+                                    // 否则 setPrompterFile 成功但眼镜端仍显示首页。
+                                    setViewPrompter(false);
+                                    DeviceManager.getInstance().requestSetUploadProgressVisible(1, null);
+                                    uploadH6FilePkt(resumeFile, resumeAbsPath, resumeVnFile,
+                                            resumePktCount, resumeNextPktIndex);
+                                } else {
+                                    LogUtil.i("prompter: auto retry upload after screen on file=" + retryPath);
+                                    startPrompterFile(retryPath);
+                                }
+                            }
+                        }, 800);
+                    }
+                }
+
+                @Override
+                public void onChargeStateChanged(int chargeState) {
+                }
+
+                @Override
+                public void onBatteryChanged(int battery) {
+                }
+
+                @Override
+                public void onViewChanged(int venusView) {
+                }
+
+                @Override
+                public void onResourceErr() {
+                }
+            };
 
     private void startKeepAliveTimer() {
         if (mKeepAliveScheduled) {
@@ -1903,6 +1982,7 @@ public class PrompterProService extends Service {
             H6ClientProvider.getInstance().releasePrompterClient(client);
         }
         DeviceManager.getInstance().removeDeviceTouchListener(mDeviceTouchListener);
+        DeviceManager.getInstance().removeDeviceStatusListener(mDeviceStatusListener);
         mWorker.shutdownNow();
     }
 
@@ -2081,6 +2161,12 @@ public class PrompterProService extends Service {
             public void onSuccess(Void obj) {
                 int nextPktIndex = pktIndex + 1;
                 if (nextPktIndex < pktCount) {
+                    // 记录断点，熄屏中断后可从这里续传。
+                    mResumeUploadFile = file;
+                    mResumeUploadAbsPath = absPath;
+                    mResumeUploadVnFile = vnFile;
+                    mResumeUploadPktCount = pktCount;
+                    mResumeUploadNextPktIndex = nextPktIndex;
                     uploadH6FilePkt(file, absPath, vnFile, pktCount, nextPktIndex);
                     return;
                 }
@@ -2090,13 +2176,35 @@ public class PrompterProService extends Service {
             @Override
             public void onError(int code, String msg) {
                 LogUtil.i("uploadFile error i=" + code + " s=" + msg);
-                finishUploadWithError(absPath, code, msg);
+                if (code == DeviceManager.LOCAL_ERR_DEVICE_SCREEN_OFF) {
+                    // 熄屏中断：保留断点记录，亮屏后续传。
+                    finishUploadWithError(absPath, code, msg);
+                } else if (mResumeUploadFile != null
+                        && absPath.equals(mResumeUploadAbsPath)) {
+                    // 断点续传失败（眼镜端不完整文件可能已被清掉），清断点从头传。
+                    LogUtil.i("resume upload failed, fallback to full upload file=" + absPath);
+                    clearResumeUpload();
+                    startPrompterFile(absPath);
+                } else {
+                    clearResumeUpload();
+                    finishUploadWithError(absPath, code, msg);
+                }
             }
         });
     }
 
+    private void clearResumeUpload() {
+        mResumeUploadFile = null;
+        mResumeUploadAbsPath = null;
+        mResumeUploadVnFile = null;
+        mResumeUploadPktCount = 0;
+        mResumeUploadNextPktIndex = 0;
+    }
+
     private void finishUploadWithSuccess(File file, String absPath) {
         LogUtil.i("uploadFile complete file=" + file.getAbsolutePath());
+        mPendingRetryAfterScreenOn = null;
+        clearResumeUpload();
         DeviceManager.getInstance().requestSetUploadProgressVisible(0, null);
         synchronized (mUploadLock) {
             if (absPath != null && absPath.equals(mUploadingFilePath)) {
@@ -2108,6 +2216,16 @@ public class PrompterProService extends Service {
     }
 
     private void finishUploadWithError(String absPath, int code, @Nullable String msg) {
+        if (code == DeviceManager.LOCAL_ERR_DEVICE_SCREEN_OFF) {
+            // 熄屏拦截：hide 指令会被丢弃，登记待补发；
+            // remoteCheck 重试计数清掉，下次亮屏重新走完整上传。
+            mPendingHideUploadProgress = true;
+            mPendingRetryAfterScreenOn = absPath;
+            clearRemoteCheckAutoUploadAttempts(absPath);
+        } else {
+            // 其他错误：不再自动重试，交给用户手动点"继续"。
+            mPendingRetryAfterScreenOn = null;
+        }
         DeviceManager.getInstance().requestSetUploadProgressVisible(0, null);
         synchronized (mUploadLock) {
             if (absPath != null && absPath.equals(mUploadingFilePath)) {

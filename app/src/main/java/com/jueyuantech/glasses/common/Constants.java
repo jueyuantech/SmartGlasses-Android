@@ -31,7 +31,7 @@ public class Constants {
     public final static String MMKV_ASSISTANT_TTS_KEY = "assistantTts";
     public final static int ASSISTANT_TTS_DISABLED = 0;
     public final static int ASSISTANT_TTS_ENABLED = 1;
-    public final static int ASSISTANT_TTS_DEFAULT = ASSISTANT_TTS_DISABLED;
+    public final static int ASSISTANT_TTS_DEFAULT = ASSISTANT_TTS_ENABLED;
 
     public final static String MMKV_ASSISTANT_CONTINUOUS_DIALOG_KEY = "assistantContinuousDialog";
     public final static int ASSISTANT_CONTINUOUS_DIALOG_DISABLED = 0;

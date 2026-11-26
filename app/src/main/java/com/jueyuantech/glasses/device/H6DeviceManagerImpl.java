@@ -558,6 +558,14 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
         }
 
         @Override
+        public void onBrightnessChanged(int brightness) {
+            LogUtil.i("[" + TAG + "] receive onBrightnessChanged brightness=" + brightness);
+            if (callback != null) {
+                callback.onBrightnessChanged(brightness);
+            }
+        }
+
+        @Override
         public void onAssistantOpen() {
             if (callback != null) {
                 callback.onAssistantOpen();
@@ -686,8 +694,6 @@ class H6DeviceManagerImpl implements IDeviceManagerImpl {
         appSpecs.add(new FloatairApp(VNConstant.View.TRANSLATE, "translate"));
         appSpecs.add(new FloatairApp(VNConstant.View.PROMPTER, "prompter"));
         appSpecs.add(new FloatairApp(VNConstant.View.GALLERY, "gallery"));
-        appSpecs.add(new FloatairApp(30001, "golf"));
-        appSpecs.add(new FloatairApp(30002, "monitor"));
         appSpecs.add(new FloatairApp(1001, "imagefusion"));
         appSpecs.add(new FloatairApp(1002, "recorder"));
         return appSpecs;

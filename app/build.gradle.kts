@@ -23,8 +23,8 @@ android {
         applicationId = "com.jueyuantech.glasses"
         minSdk = 26
         targetSdk = 34
-        versionCode = 19
-        versionName = "1.5.0" + "_" + getGitCommitVersion()
+        versionCode = 20
+        versionName = "1.5.1" + "_" + getGitCommitVersion()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -172,7 +172,7 @@ dependencies {
 
     implementation ("com.googlecode.libphonenumber:libphonenumber:8.13.5")
 
-    implementation(files("libs/VenusSDK_v2.0.1-master_dbe7d79_release.aar"))
+    implementation(files("libs/VenusSDK_v2.0.1-master_a9213cc_release.aar"))
     implementation(project(":floatair-device"))
 }
 

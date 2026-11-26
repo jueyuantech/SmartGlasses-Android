@@ -30,6 +30,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -58,6 +59,7 @@ import com.jueyuantech.glasses.common.TestModeGate;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceConnectionStage;
 import com.jueyuantech.glasses.device.DeviceManager;
+import com.jueyuantech.glasses.net.bean.v2.LatestFwInfoV2;
 import com.jueyuantech.glasses.permission.BackgroundPermissionActivity;
 import com.jueyuantech.glasses.permission.PermissionGuideFragment;
 import com.jueyuantech.glasses.scene.assistant.AssistantActivity;
@@ -65,6 +67,9 @@ import com.jueyuantech.glasses.scene.assistant.AssistantController;
 import com.jueyuantech.glasses.scene.minutes.MinutesActivity;
 import com.jueyuantech.glasses.scene.minutes.MinutesConstants;
 import com.jueyuantech.glasses.scene.RemoteViewCoordinator;
+import com.jueyuantech.glasses.scene.ota.OtaForGlassesActivity;
+import com.jueyuantech.glasses.scene.ota.OtaForGlassesService;
+import com.jueyuantech.glasses.scene.ota.OtaForGlassesStore;
 import com.jueyuantech.glasses.scene.prompter.PrompterProActivity;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneSnapshot;
 import com.jueyuantech.glasses.scene.sttcore.SttSceneStore;
@@ -75,8 +80,10 @@ import com.jueyuantech.glasses.util.MmkvUtil;
 import com.jueyuantech.glasses.util.BroadcastUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
 import com.jueyuantech.glasses.util.PermissionUtil;
+import com.jueyuantech.glasses.util.VersionUtil;
 import com.jueyuantech.glasses.login.PhoneNumberLoginActivity;
 import com.jueyuantech.venussdk.VNConstant;
+import com.jueyuantech.venussdk.bean.VNDeviceInfo;
 
 public class HomeActivity extends AppCompatActivity implements View.OnClickListener, View.OnTouchListener {
     private static final boolean HOME_STT_PREVIEW_ENABLED = false;
@@ -149,6 +156,18 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
     private Dialog mOverlayPermissionDialog;
     private boolean mReceiverRegistered = false;
     private PermissionGuideFragment mPermissionGuideFragment;
+
+    /** 未收尾升级的引导弹框（App 重启后，链路就绪并探测确认设备侧仍有升级记录时展示）。 */
+    private AlertDialog mResumeUpgradeDialog;
+    /** 本次前台期间是否已就未收尾升级提示过用户，避免同一前台周期内反复弹框。 */
+    private boolean mResumeUpgradePrompted = false;
+    /** 本次前台期间是否已向设备发起过未收尾升级探测，避免链路就绪回调反复触发查询。 */
+    private boolean mResumeProbeSent = false;
+
+    /** 静默已完成待升级的引导弹框（比对云端确认后展示，附加于小红点之上）。 */
+    private AlertDialog mSilentReadyDialog;
+    /** 本次前台期间是否已就「静默已完成待升级」提示过用户，避免同一前台周期内反复弹框。 */
+    private boolean mSilentReadyPrompted = false;
 
     private final BroadcastReceiver touchpadFloatingStateReceiver = new BroadcastReceiver() {
         @Override
@@ -332,6 +351,8 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         DeviceManager.getInstance().addDeviceStatusListener(statusListener);
         DeviceManager.getInstance().addDeviceServiceListener(serviceListener);
         DeviceManager.getInstance().addRemoteViewIdListener(remoteViewIdListener);
+        OtaForGlassesStore.getInstance().addListener(otaResumeListener);
+        FirmwareUpdateNoticeManager.addSilentReadyPromptListener(silentReadyPromptListener);
 
         checkDiscoverPermissionAndInit();
     }
@@ -347,6 +368,12 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         updateDeviceViews();
         updateMinutesEntryVisibility();
         updateRunningFeatureTags();
+
+        // 每次回到前台重新探测一次设备侧是否仍有未收尾的升级，避免上次链路未就绪时漏判。
+        mResumeUpgradePrompted = false;
+        mResumeProbeSent = false;
+        mSilentReadyPrompted = false;
+        maybeProbeResumeUpgrade();
 
         if (HOME_STT_PREVIEW_ENABLED) {
             SttSceneStore.getInstance().addListener(translateSceneListener);
@@ -373,6 +400,14 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         DeviceManager.getInstance().removeDeviceStatusListener(statusListener);
         DeviceManager.getInstance().removeDeviceServiceListener(serviceListener);
         DeviceManager.getInstance().removeRemoteViewIdListener(remoteViewIdListener);
+        OtaForGlassesStore.getInstance().removeListener(otaResumeListener);
+        FirmwareUpdateNoticeManager.removeSilentReadyPromptListener(silentReadyPromptListener);
+        if (mResumeUpgradeDialog != null && mResumeUpgradeDialog.isShowing()) {
+            mResumeUpgradeDialog.dismiss();
+        }
+        if (mSilentReadyDialog != null && mSilentReadyDialog.isShowing()) {
+            mSilentReadyDialog.dismiss();
+        }
     }
 
     @Override
@@ -1641,6 +1676,114 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         startActivity(recoveryModeIntent);
     }
 
+    /**
+     * 未收尾升级探测：本地记录该设备存在未完成升级时，请服务向设备查询一次升级状态。
+     * 此处不判链路是否就绪——冷启动时链路往往尚未握手，交由服务等待指令通道就绪后再查询；
+     * 真正的判定同样由服务完成，此处只负责在合适时机发起。
+     */
+    private void maybeProbeResumeUpgrade() {
+        if (mResumeProbeSent) {
+            return;
+        }
+        String sn = boundDeviceSn();
+        if (TextUtils.isEmpty(sn) || !OtaForGlassesStore.isUpgradePending(sn)) {
+            return;
+        }
+        mResumeProbeSent = true;
+        OtaForGlassesService.sendAction(this, OtaForGlassesService.ACTION_PROBE_RESUME);
+    }
+
+    /** 探测确认设备侧存在未收尾升级后，弹框引导用户前往继续升级。 */
+    private void handleOtaResumeSnapshot(@NonNull OtaForGlassesStore.Snapshot snapshot) {
+        if (!isForeground || !snapshot.resumeDetected || mResumeUpgradePrompted) {
+            return;
+        }
+        showResumeUpgradeDialog(snapshot.resumePackagePath);
+    }
+
+    private void showResumeUpgradeDialog(@NonNull String packagePath) {
+        if (mResumeUpgradeDialog != null && mResumeUpgradeDialog.isShowing()) {
+            return;
+        }
+        // 优先「升级未完成」：让位前先撤掉可能正展示的「静默已完成待升级」弹框，两者不同时出现。
+        if (mSilentReadyDialog != null && mSilentReadyDialog.isShowing()) {
+            mSilentReadyDialog.dismiss();
+        }
+        mResumeUpgradePrompted = true;
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle(R.string.ota_direct_resume_dialog_title);
+        builder.setMessage(R.string.ota_direct_resume_hint);
+        builder.setNegativeButton(R.string.ota_direct_resume_dialog_later, null);
+        builder.setPositiveButton(R.string.ota_direct_resume_continue, (dialog, which) ->
+                startActivity(OtaForGlassesActivity.buildResumeIntent(this, packagePath)));
+        mResumeUpgradeDialog = builder.create();
+        mResumeUpgradeDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, mResumeUpgradeDialog);
+    }
+
+    /** 静默就绪提示回调（检测侧比对云端确认后触发）。 */
+    private final FirmwareUpdateNoticeManager.SilentReadyPromptListener silentReadyPromptListener =
+            this::handleSilentReadyPrompt;
+
+    /**
+     * 展示「静默已完成待升级」提示。
+     *
+     * @return true 表示已接管本次提示（含让位于「升级未完成」）；false 表示当前不便提示
+     * （已退到后台），检测侧保持 lastCheck 过期以便下次进入前台立即重试。
+     */
+    private boolean handleSilentReadyPrompt(LatestFwInfoV2 fwInfo) {
+        if (!isForeground) {
+            return false;
+        }
+        if (mSilentReadyPrompted) {
+            return true;
+        }
+        String sn = boundDeviceSn();
+        if (!TextUtils.isEmpty(sn) && OtaForGlassesStore.isUpgradePending(sn)) {
+            // 优先「升级未完成」：本地仍有未收尾升级记录，交由恢复探测流程提示，本次不弹。
+            LogUtil.i("[fw-check] silent-ready prompt skipped: upgrade pending sn=" + sn);
+            return true;
+        }
+        if ((mResumeUpgradeDialog != null && mResumeUpgradeDialog.isShowing())
+                || OtaForGlassesStore.getInstance().getSnapshot().resumeDetected) {
+            // 优先「升级未完成」：恢复弹框已在/将展示，本次不弹。
+            LogUtil.i("[fw-check] silent-ready prompt skipped: resume prompt present");
+            return true;
+        }
+        showSilentReadyDialog(fwInfo);
+        return true;
+    }
+
+    /** 「版本更新：新版本{版本号}已就绪」弹框；「稍后更新」等同忽略，「去升级」走静默就绪通道。 */
+    private void showSilentReadyDialog(@NonNull LatestFwInfoV2 fwInfo) {
+        if (mSilentReadyDialog != null && mSilentReadyDialog.isShowing()) {
+            return;
+        }
+        mSilentReadyPrompted = true;
+        String verName = fwInfo.getVerName() == null ? "" : fwInfo.getVerName();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle(R.string.ota_silent_ready_dialog_title);
+        builder.setMessage(getString(R.string.ota_silent_ready_dialog_message,
+                VersionUtil.formatVersion(verName, false)));
+        builder.setNegativeButton(R.string.ota_silent_ready_dialog_later, (dialog, which) ->
+                FirmwareUpdateNoticeManager.postponeSilentReadyPrompt());
+        builder.setPositiveButton(R.string.ota_btn_new, (dialog, which) ->
+                startActivity(OtaForGlassesActivity.buildSilentReadyIntent(this, fwInfo)));
+        builder.setOnCancelListener(dialog -> FirmwareUpdateNoticeManager.postponeSilentReadyPrompt());
+        mSilentReadyDialog = builder.create();
+        mSilentReadyDialog.setCanceledOnTouchOutside(false);
+        mSilentReadyDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, mSilentReadyDialog);
+    }
+
+    /** 取当前已绑定设备的序列号；未绑定或读取失败时返回空串。 */
+    @NonNull
+    private String boundDeviceSn() {
+        VNDeviceInfo deviceInfo = DeviceManager.getInstance().getDeviceInfo();
+        String sn = deviceInfo == null ? null : deviceInfo.getSn();
+        return sn == null ? "" : sn;
+    }
+
     private void showModelSelectDialog() {
         ModelSelectFragment modelSelectFragment = new ModelSelectFragment();
         modelSelectFragment.setListener(new ModelSelectFragment.Listener() {
@@ -1652,10 +1795,24 @@ public class HomeActivity extends AppCompatActivity implements View.OnClickListe
         modelSelectFragment.show(getSupportFragmentManager(), "modelSelect");
     }
 
+    /** OTA 状态存储监听：探测确认设备侧存在未收尾升级后，弹框引导用户继续升级。 */
+    private final OtaForGlassesStore.Listener otaResumeListener = new OtaForGlassesStore.Listener() {
+        @Override
+        public void onSnapshotChanged(@NonNull OtaForGlassesStore.Snapshot snapshot) {
+            handleOtaResumeSnapshot(snapshot);
+        }
+    };
+
     private DeviceManager.DeviceServiceListener serviceListener = new DeviceManager.DeviceServiceListener() {
         @Override
         public void onStateChanged(int sysState) {
             updateDeviceViews();
+            maybeProbeResumeUpgrade();
+            // 设备连接成功后触发版本检测（与「进入 Home」共用同一 12h 门槛）：
+            // 静默能力判定需读设备实际固件版本，故触发时点落在「连接成功」。
+            if (DeviceManager.getInstance().isDeviceConnected()) {
+                FirmwareUpdateNoticeManager.checkForCurrentDeviceIfNeeded();
+            }
         }
     };
 

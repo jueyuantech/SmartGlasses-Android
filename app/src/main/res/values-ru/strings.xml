@@ -302,14 +302,11 @@
     <string name="title_app_policy">Политика конфиденциальности</string>
     <string name="title_app_upgrade">Обновление версии</string>
     <string name="title_app_sw_version">Версия программного обеспечения</string>
-    <string name="title_app_sw_new_version">Доступно обновление</string>
     <string name="title_app_withdraw_policy">Отозвать согласие на политику конфиденциальности</string>
     <string name="title_app_improvement">Присоединиться к программе улучшения пользовательского опыта</string>
     <string name="summery_app_improvement">Включая эту функцию, вы соглашаетесь присоединиться к программе улучшения пользовательского опыта, мы будем собирать и анализировать данные для улучшения продукта</string>
     <string name="title_app_debug_settings">Настройки отладки</string>
 
-    <string name="label_feedback_title">Заголовок</string>
-    <string name="label_feedback_content">Содержание</string>
     <string name="btn_feedback_commit">Отправить</string>
 
     <string name="agreement_dialog_title">Добро пожаловать в SmartGlasses</string>
@@ -501,6 +498,7 @@
     <string name="ota_btn_new">Обновить</string>
     <string name="ota_ignore">Игнорировать</string>
     <string name="ota_latest_already">У вас уже установлена последняя версия</string>
+    <string name="app_upgrade_store_unavailable">Не удалось открыть магазин приложений</string>
     <string name="ota_local_file_update">Локальное обновление</string>
     <string name="ota_battery_low">Уровень заряда ниже %1$d%%, не удалось начать обновление</string>
     <string name="ota_processing_title">Предупреждение</string>

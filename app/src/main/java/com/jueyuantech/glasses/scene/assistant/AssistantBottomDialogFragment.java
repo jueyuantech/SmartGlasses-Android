@@ -2,6 +2,7 @@ package com.jueyuantech.glasses.scene.assistant;
 
 import android.content.DialogInterface;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -24,6 +25,16 @@ public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
     private View recordContainer;
     private View questionContainer;
     private View answerContainer;
+    private TextView hintTv;
+    private View hintContainer;
+
+    /**
+     * 缓存最近一条真实回答（
+     * 无输入收尾态下 Controller 会把提示语塞进 UiState.answerText，直接回填会覆盖上一轮回答，
+     * 弹窗这里用缓存保留旧回答，提示语改由独立的提示气泡展示；
+     */
+    @Nullable
+    private String lastRealAnswer;
 
     private final AssistantController.UiListener uiListener = new AssistantController.UiListener() {
         @Override
@@ -40,8 +51,13 @@ public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
             if (questionTv != null) {
                 questionTv.setText(state.questionText);
             }
+            String displayedAnswer = resolveDisplayedAnswer(state);
+            String hintText = resolveHintText(state);
             if (answerTv != null) {
-                answerTv.setText(state.answerText);
+                answerTv.setText(displayedAnswer);
+            }
+            if (hintTv != null) {
+                hintTv.setText(hintText);
             }
             if (waveLav != null) {
                 waveLav.setVisibility(state.showWave && !showPreparing && !continuousMode ? View.VISIBLE : View.GONE);
@@ -58,11 +74,46 @@ public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
                 questionContainer.setVisibility(showQuestion ? View.VISIBLE : View.GONE);
             }
             if (answerContainer != null) {
-                boolean showAnswer = state.answerText != null && state.answerText.trim().length() > 0 && !"—".equals(state.answerText);
+                boolean showAnswer = displayedAnswer != null && displayedAnswer.trim().length() > 0 && !"—".equals(displayedAnswer);
                 answerContainer.setVisibility(showAnswer ? View.VISIBLE : View.GONE);
+            }
+            if (hintContainer != null) {
+                boolean showHint = hintText != null && hintText.trim().length() > 0 && !"—".equals(hintText);
+                hintContainer.setVisibility(showHint ? View.VISIBLE : View.GONE);
             }
         }
     };
+
+    @NonNull
+    private String resolveDisplayedAnswer(@NonNull AssistantController.UiState state) {
+        if (isNoInputHintAnswer(state)) {
+            // 无输入提示态：回答气泡保留上一轮真实回答；空轮没有缓存时回答气泡留空，提示语走提示气泡
+            return lastRealAnswer == null ? "" : lastRealAnswer;
+        }
+        String answerText = state.answerText == null ? "" : state.answerText;
+        if (!TextUtils.isEmpty(answerText) && !"—".equals(answerText)) {
+            lastRealAnswer = answerText;
+        } else {
+            lastRealAnswer = null;
+        }
+        return answerText;
+    }
+
+    @NonNull
+    private String resolveHintText(@NonNull AssistantController.UiState state) {
+        if (!isNoInputHintAnswer(state)) {
+            return "";
+        }
+        return state.answerText == null ? "" : state.answerText;
+    }
+
+    private boolean isNoInputHintAnswer(@NonNull AssistantController.UiState state) {
+        if (state.stage == AssistantController.AssistantStage.NO_INPUT_CLOSE) {
+            return true;
+        }
+        return state.stage == AssistantController.AssistantStage.READY
+                && TextUtils.equals(state.answerText, getString(R.string.assistant_no_input_retry_hint));
+    }
 
     @NonNull
     public static AssistantBottomDialogFragment newInstance() {
@@ -91,6 +142,8 @@ public class AssistantBottomDialogFragment extends BottomSheetDialogFragment {
         recordContainer = root.findViewById(R.id.mcv_record);
         questionContainer = root.findViewById(R.id.mcv_question);
         answerContainer = root.findViewById(R.id.mcv_answer);
+        hintTv = root.findViewById(R.id.tv_hint);
+        hintContainer = root.findViewById(R.id.mcv_hint);
         View record = root.findViewById(R.id.ib_record);
         if (record != null) {
             record.setOnTouchListener((v, event) -> {

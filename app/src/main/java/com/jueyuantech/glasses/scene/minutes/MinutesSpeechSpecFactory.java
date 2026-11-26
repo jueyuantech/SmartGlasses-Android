@@ -1,5 +1,7 @@
 package com.jueyuantech.glasses.scene.minutes;
 
+import android.content.Context;
+
 import androidx.annotation.NonNull;
 
 import com.jueyuantech.glasses.common.Constants;
@@ -14,7 +16,6 @@ import com.jueyuantech.venussdk.VNTwin;
 
 public final class MinutesSpeechSpecFactory {
     private static final int FORWARD_CHANNEL_0 = 0;
-    private static final String SOURCE_LANGUAGE_ID = "zh-Hans";
 
     private MinutesSpeechSpecFactory() {
     }
@@ -24,7 +25,8 @@ public final class MinutesSpeechSpecFactory {
     }
 
     @NonNull
-    public static SpeechSessionSpec build() {
+    public static SpeechSessionSpec build(@NonNull Context context) {
+        String sourceLanguageId = MinutesLanguageStore.getSelectedLanguageId(context);
         CaptureSpec captureSpec = new TwinCaptureSpec(
                 VNTwin.AUDIO_MODE_CONFERENCE,
                 VNTwin.AUDIO_UPLOAD_SOURCE_CUSTOM_A,
@@ -39,7 +41,7 @@ public final class MinutesSpeechSpecFactory {
                         null,
                         AudioToTextEngineType.AZURE,
                         AudioToTextTaskType.TRANSCRIBE,
-                        SOURCE_LANGUAGE_ID,
+                        sourceLanguageId,
                         null
                 ))
                 .build();

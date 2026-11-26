@@ -38,6 +38,10 @@ public class FASystemRawClient {
     private static final String TAG = "FASystemRawClient";
     private static final int SYSTEM_APP_ID = 0;
     private static final Gson GSON = new Gson();
+    private static final int DEFAULT_NOTIFICATION_DURATION = 0;
+    private static final int NOTIFICATION_ACTION_CLOSE = 0;
+    private static final int NOTIFICATION_ACTION_SHOW = 1;
+    private static final int NOTIFICATION_ACTION_UPDATE = 2;
 
     private final FAH6Runtime runtime;
     private final List<FASystemIndListener> systemIndListeners = new CopyOnWriteArrayList<>();
@@ -198,6 +202,18 @@ public class FASystemRawClient {
         requestObjectPayload(SYSTEM_APP_ID, "SystemStatus", "getRomUsage", null, VNRomUsage.class, callback);
     }
 
+    /**
+     * 主动查询设备附件（左、右两侧）的佩戴状态。
+     * 对应 SystemStatus cmd = "getAttachmentState"，返回 data 形如
+     * {"attachments":[{"attachmentSide":uint8,"attachmentType":uint8}]}。
+     * 成功回调原样回传该 data（Map/List），由调用方自行解析。
+     *
+     * @param callback 成功时 onSuccess 携带原始 data，可能为 null
+     */
+    public void getAttachmentState(VNCommonCallBack<Object> callback) {
+        requestRawPayload(SYSTEM_APP_ID, "SystemStatus", "getAttachmentState", null, callback);
+    }
+
     public void unbind(VNCommonCallBack<Void> callback) {
         requestVoidPayload(SYSTEM_APP_ID, "SystemControl", "unbind", null, callback);
     }
@@ -223,18 +239,21 @@ public class FASystemRawClient {
     }
 
     public void addNotification(VNNotificationInfo notificationInfo, VNCommonCallBack<Void> callback) {
-        requestVoidPayload(SYSTEM_APP_ID, "Notification", "addNotification", normalizeNotification(notificationInfo, true), callback);
+        requestVoidPayload(SYSTEM_APP_ID, "Notification", "addNotification",
+                normalizeNotification(notificationInfo, true, NOTIFICATION_ACTION_SHOW), callback);
     }
 
     public void updateNotification(VNNotificationInfo notificationInfo, VNCommonCallBack<Void> callback) {
-        requestVoidPayload(SYSTEM_APP_ID, "Notification", "updateNotification", normalizeNotification(notificationInfo, false), callback);
+        requestVoidPayload(SYSTEM_APP_ID, "Notification", "updateNotification",
+                normalizeNotification(notificationInfo, false, NOTIFICATION_ACTION_UPDATE), callback);
     }
 
     public void removeNotification(VNNotificationInfo notificationInfo, VNCommonCallBack<Void> callback) {
         Map<String, Object> req = new HashMap<>();
         if (notificationInfo != null) {
-            req.put("id", notificationInfo.getId());
-            req.put("action", notificationInfo.getAction());
+            req.put("id", normalizeNotificationId(notificationInfo.getId()));
+            req.put("action", notificationInfo.getAction() == null
+                    ? NOTIFICATION_ACTION_CLOSE : notificationInfo.getAction());
         }
         requestVoidPayload(SYSTEM_APP_ID, "Notification", "removeNotification", req, callback);
     }
@@ -433,6 +452,30 @@ public class FASystemRawClient {
             req.put("duration", duration);
         }
         requestVoidPayload(SYSTEM_APP_ID, "Toast", "showToast", req, callback);
+    }
+
+    public void showTapMsgbox(String title, String hint, VNCommonCallBack<Void> callback) {
+        Map<String, Object> req = new HashMap<>();
+        req.put("title", title);
+        req.put("hint", hint);
+        requestVoidPayload(SYSTEM_APP_ID, "TapMsgbox", "showTapMsgbox", req, callback);
+    }
+
+    public void closeTapMsgbox(VNCommonCallBack<Void> callback) {
+        requestVoidPayload(SYSTEM_APP_ID, "TapMsgbox", "closeTapMsgbox", new HashMap<>(), callback);
+    }
+
+    public void showDownloadProgress(String title, Integer progress, VNCommonCallBack<Void> callback) {
+        Map<String, Object> req = new HashMap<>();
+        req.put("title", title);
+        if (progress != null) {
+            req.put("progress", progress);
+        }
+        requestVoidPayload(SYSTEM_APP_ID, "TapMsgbox", "showDownloadProgress", req, callback);
+    }
+
+    public void closeDownloadProgress(VNCommonCallBack<Void> callback) {
+        requestVoidPayload(SYSTEM_APP_ID, "TapMsgbox", "closeDownloadProgress", new HashMap<>(), callback);
     }
 
     public void setKeywordSpottingEnabled(int enabled, VNCommonCallBack<Void> callback) {
@@ -682,6 +725,35 @@ public class FASystemRawClient {
         });
     }
 
+    private void requestRawPayload(int appId, String biz, String cmd, Object requestData, VNCommonCallBack<Object> callback) {
+        runtime.sendBizRequest(appId, biz, cmd, requestData, new FABizSessionCallback() {
+            @Override
+            public void onDelivered() {
+                if (callback != null) {
+                    callback.onDelivered();
+                }
+            }
+
+            @Override
+            public void onSuccess(FABizEnvelope envelope) {
+                if (callback == null) {
+                    return;
+                }
+                Object payloadData = envelope != null && envelope.getPayload() != null
+                        ? envelope.getPayload().getData()
+                        : null;
+                callback.onSuccess(payloadData);
+            }
+
+            @Override
+            public void onError(int code, String message) {
+                if (callback != null) {
+                    callback.onError(code, message);
+                }
+            }
+        });
+    }
+
     private Map<String, Object> buildTimeConfigReq(TimeConfig timeConfig) {
         Map<String, Object> req = new HashMap<>();
         if (timeConfig == null) {
@@ -904,22 +976,42 @@ public class FASystemRawClient {
         }
     }
 
-    private Map<String, Object> normalizeNotification(VNNotificationInfo info, boolean withFullFields) {
+    private Map<String, Object> normalizeNotification(VNNotificationInfo info, boolean withFullFields, int defaultAction) {
         Map<String, Object> req = new HashMap<>();
         if (info == null) {
             return req;
         }
-        req.put("id", info.getId());
+        req.put("id", normalizeNotificationId(info.getId()));
         if (withFullFields) {
             req.put("type", info.getType());
             req.put("appIdentifier", info.getAppIdentifier());
             req.put("iconBitmap", resolveNotificationIconBytes(info));
+            req.put("duration", info.getDuration() == null
+                    ? DEFAULT_NOTIFICATION_DURATION : info.getDuration());
         }
         req.put("title", info.getTitle());
         req.put("msg", info.getMsg());
         req.put("level", info.getLevel());
-        req.put("action", info.getAction());
+        req.put("action", info.getAction() == null ? defaultAction : info.getAction());
+        // SDK v1.8.2 起通知时间参数改为 timeConfig
+        req.put("postTime", info.getPostTime());
+        Map<String, Object> timeConfigReq = buildTimeConfigReq(info.getTimeConfig());
+        if (!timeConfigReq.isEmpty()) {
+            req.put("timeConfig", timeConfigReq);
+        }
         return req;
+    }
+
+    /**
+     * 通知 id 归一化：固件只接受非负整数，而微信等应用的通知 id 是 hash 值、经常为负
+     * （如 -1554533969），原样下发会被判“参数错误”。这里统一映射为稳定的非负 id，
+     * add / update / remove 走同一套映射，保证同一条通知能被正确更新和删除。
+     */
+    private static int normalizeNotificationId(Integer id) {
+        if (id == null) {
+            return 0;
+        }
+        return id < 0 ? (id & 0x7FFFFFFF) : id;
     }
 
     private byte[] resolveNotificationIconBytes(VNNotificationInfo info) {
@@ -1049,6 +1141,16 @@ public class FASystemRawClient {
                 if (event != null) {
                     for (FASystemIndListener listener : systemIndListeners) {
                         listener.onTouchEvent(event);
+                    }
+                }
+                return;
+            }
+            case "onBrightnessChanged": {
+                Integer brightness = extractIntFromData(data, "brightness");
+                if (brightness != null) {
+                    FALog.i(TAG, "onBrightnessChanged brightness=" + brightness);
+                    for (FASystemIndListener listener : systemIndListeners) {
+                        listener.onBrightnessChanged(brightness);
                     }
                 }
                 return;

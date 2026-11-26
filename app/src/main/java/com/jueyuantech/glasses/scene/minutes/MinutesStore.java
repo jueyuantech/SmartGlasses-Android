@@ -90,6 +90,11 @@ public final class MinutesStore {
     }
 
     @NonNull
+    public synchronized MinutesSnapshot getSnapshot() {
+        return buildSnapshot();
+    }
+
+    @NonNull
     private MinutesSnapshot buildSnapshot() {
         return new MinutesSnapshot(state, activeRecordId, errorMessage, elapsedSeconds);
     }

@@ -14,6 +14,7 @@ import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
@@ -27,24 +28,32 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import com.google.i18n.phonenumbers.NumberParseException;
-import com.google.i18n.phonenumbers.PhoneNumberUtil;
-import com.google.i18n.phonenumbers.Phonenumber;
+import com.google.gson.Gson;
 import com.jueyuantech.glasses.PolicyActivity;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.TermsActivity;
 import com.jueyuantech.glasses.common.UserPromptHelper;
+import com.jueyuantech.glasses.net.bean.CountryResult;
+import com.jueyuantech.glasses.util.ToastUtil;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 public class PhoneNumberLoginActivity extends AppCompatActivity implements View.OnClickListener {
 
-    private PhoneNumberUtil mPhoneNumberUtil;
+    private final Gson gson = new Gson();
 
     private ImageView mBackIv;
+    private View mCountryCodeContainer;
     private TextView mCountryCodeTv;
     private EditText mPhoneNumberEt;
     private ImageView mAgreementCb;
     private TextView mAgreementTv;
     private Button mSendCodeBtn;
+
+    private final List<CountryResult.CountryBean> mCountryList = new ArrayList<>();
+    private CountryResult.CountryBean mCurrentCountry;
 
     private boolean accept = false;
 
@@ -59,8 +68,6 @@ public class PhoneNumberLoginActivity extends AppCompatActivity implements View.
             getWindow().setStatusBarColor(getColor(R.color.bg_main_gradient_start));
         }
 
-        mPhoneNumberUtil = PhoneNumberUtil.getInstance();
-
         mBackIv = findViewById(R.id.iv_back);
         mBackIv.setOnClickListener(this);
         mAgreementCb = findViewById(R.id.cb_agreement);
@@ -72,7 +79,10 @@ public class PhoneNumberLoginActivity extends AppCompatActivity implements View.
         mSendCodeBtn.setOnClickListener(this);
         mSendCodeBtn.setEnabled(false);
 
+        mCountryCodeContainer = findViewById(R.id.ll_country_code);
+        mCountryCodeContainer.setOnClickListener(this);
         mCountryCodeTv = findViewById(R.id.tv_country_code);
+
         mPhoneNumberEt = findViewById(R.id.et_phone_number);
         mPhoneNumberEt.addTextChangedListener(new TextWatcher() {
             @Override
@@ -90,6 +100,83 @@ public class PhoneNumberLoginActivity extends AppCompatActivity implements View.
 
             }
         });
+
+        fetchCountries();
+    }
+
+    /**
+     * 拉取国际电话区号列表。
+     * 失败时默认一个中国大陆条目，避免页面不可用。
+     */
+    private void fetchCountries() {
+        // TODO backend service
+
+        applyFallbackCountry();
+
+    }
+
+    private void applyFallbackCountry() {
+        if (mCountryList.isEmpty()) {
+            CountryResult.CountryBean fallback = new CountryResult.CountryBean();
+            fallback.setDialCode("86");
+            fallback.setDialPrefix("+86");
+            fallback.setCountryNameZh("中国内地");
+            fallback.setCountryNameEn("Chinese Mainland");
+            fallback.setSort(1);
+            mCountryList.add(fallback);
+        }
+        mCurrentCountry = mCountryList.get(0);
+        refreshCountryCodeView();
+        mSendCodeBtn.setEnabled(isPhoneNumberValid());
+    }
+
+    private void refreshCountryCodeView() {
+        if (mCurrentCountry != null) {
+            mCountryCodeTv.setText(mCurrentCountry.getDialPrefix());
+        }
+    }
+
+    private void showCountryCodeDialog() {
+        if (mCountryList.isEmpty()) {
+            ToastUtil.toast(this, "国家/地区列表加载中，请稍后再试");
+            return;
+        }
+        final String[] items = new String[mCountryList.size()];
+        int checkedIndex = 0;
+        for (int i = 0; i < mCountryList.size(); i++) {
+            CountryResult.CountryBean item = mCountryList.get(i);
+            items[i] = getDisplayName(item) + "  " + item.getDialPrefix();
+            if (mCurrentCountry != null
+                    && item.getDialCode() != null
+                    && item.getDialCode().equals(mCurrentCountry.getDialCode())) {
+                checkedIndex = i;
+            }
+        }
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.phone_number_login_country_code_dialog_title)
+                .setSingleChoiceItems(items, checkedIndex, (dialog1, which) -> {
+                    mCurrentCountry = mCountryList.get(which);
+                    refreshCountryCodeView();
+                    mSendCodeBtn.setEnabled(isPhoneNumberValid());
+                    dialog1.dismiss();
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .create();
+        dialog.show();
+
+        Window window = dialog.getWindow();
+        if (null != window) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.width = getWindowManager().getDefaultDisplay().getWidth() / 10 * 9;
+            lp.gravity = Gravity.CENTER;
+            window.setAttributes(lp);
+        }
+    }
+
+    private String getDisplayName(CountryResult.CountryBean item) {
+        boolean zh = Locale.getDefault().getLanguage().startsWith("zh");
+        return zh ? item.getCountryNameZh() : item.getCountryNameEn();
     }
 
     @Override
@@ -107,6 +194,9 @@ public class PhoneNumberLoginActivity extends AppCompatActivity implements View.
                 break;
             case R.id.cb_agreement:
                 setAccept(!accept);
+                break;
+            case R.id.ll_country_code:
+                showCountryCodeDialog();
                 break;
             case R.id.btn_send_code:
                 sendCode();
@@ -133,20 +223,23 @@ public class PhoneNumberLoginActivity extends AppCompatActivity implements View.
         finish();
     }
 
+    /**
+     * 服务端按 dialCode 从 5~15 位长度校验，App只做基本长度/纯数字校验。
+     */
     private boolean isPhoneNumberValid() {
-        boolean isValid = false;
-        try {
-            String countryCode = mCountryCodeTv.getText().toString();
-            String phoneNumber = mPhoneNumberEt.getEditableText().toString();
-            String regionCode = mPhoneNumberUtil.getRegionCodeForCountryCode(Integer.parseInt(countryCode.replace("+", "")));
-
-            Phonenumber.PhoneNumber phone = mPhoneNumberUtil.parse(countryCode + phoneNumber, regionCode);
-            isValid = mPhoneNumberUtil.isValidNumber(phone);
-        } catch (NumberParseException e) {
-            e.printStackTrace();
-            isValid = false;
+        String phoneNumber = mPhoneNumberEt.getEditableText().toString();
+        if (TextUtils.isEmpty(phoneNumber)) {
+            return false;
         }
-        return isValid;
+        if (mCurrentCountry == null) {
+            return false;
+        }
+        // 纯数字
+        if (!phoneNumber.matches("^\\d+$")) {
+            return false;
+        }
+        // 长度 5~15
+        return phoneNumber.length() >= 5 && phoneNumber.length() <= 15;
     }
 
     private void initAgreementTipLink(TextView textView) {
@@ -239,11 +332,12 @@ public class PhoneNumberLoginActivity extends AppCompatActivity implements View.
     }
 
     private void toVerifyAct() {
-        String countryCode = mCountryCodeTv.getText().toString();
-        String phoneNumber = mPhoneNumberEt.getEditableText().toString();
+        // dialPrefix 带 "+" 用于界面展示（如 +86），VerifyActivity 会自行剥成纯数字上送
+        String dialPrefix = mCurrentCountry.getDialPrefix();
+        String number = mPhoneNumberEt.getEditableText().toString();
         Intent verifyIntent = new Intent(this, PhoneNumberVerifyActivity.class);
-        verifyIntent.putExtra("country_code", countryCode);
-        verifyIntent.putExtra("phone_number", phoneNumber);
+        verifyIntent.putExtra("country_code", dialPrefix);
+        verifyIntent.putExtra("phone_number", number);
         startActivity(verifyIntent);
     }
 }

@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.ListView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
@@ -33,6 +34,7 @@ import java.util.List;
 public class SpeechLanguageConfigFragment extends BottomSheetDialogFragment implements View.OnClickListener {
 
     public static final String ARG_OWNER_ID = "arg_owner_id";
+    private static final String ARG_SOURCE_LANG_ID = "arg_source_lang_id";
 
     private String ownerId;
     private boolean isTranslate;
@@ -40,6 +42,10 @@ public class SpeechLanguageConfigFragment extends BottomSheetDialogFragment impl
     private ProcessorRuntimeConfig config;
     private LanguageCatalog languageCatalog;
     private ProcessorCapability processorCapability;
+    @Nullable
+    private String externalSourceLangId;
+    @Nullable
+    private OnExternalSelectionListener externalSelectionListener;
 
     private ImageView mCloseBtn;
     private LinearLayout llTranscribeSingle;
@@ -53,9 +59,14 @@ public class SpeechLanguageConfigFragment extends BottomSheetDialogFragment impl
     private SpeechLanguageOptionAdapter mTargetDualAdapter;
 
     public static SpeechLanguageConfigFragment newInstance(String ownerId) {
+        return newInstance(ownerId, null);
+    }
+
+    public static SpeechLanguageConfigFragment newInstance(String ownerId, @Nullable String sourceLanguageId) {
         SpeechLanguageConfigFragment fragment = new SpeechLanguageConfigFragment();
         Bundle args = new Bundle();
         args.putString(ARG_OWNER_ID, ownerId);
+        args.putString(ARG_SOURCE_LANG_ID, sourceLanguageId);
         fragment.setArguments(args);
         return fragment;
     }
@@ -93,6 +104,9 @@ public class SpeechLanguageConfigFragment extends BottomSheetDialogFragment impl
         ownerId = getArguments() != null
                 ? getArguments().getString(ARG_OWNER_ID, SttSceneValues.OWNER_TRANSCRIBE)
                 : SttSceneValues.OWNER_TRANSCRIBE;
+        externalSourceLangId = getArguments() != null
+                ? getArguments().getString(ARG_SOURCE_LANG_ID)
+                : null;
         isTranslate = SttSceneValues.OWNER_TRANSLATE.equals(ownerId);
 
         llTranscribeSingle = rootView.findViewById(R.id.ll_transcribe_single);
@@ -137,7 +151,10 @@ public class SpeechLanguageConfigFragment extends BottomSheetDialogFragment impl
     }
 
     private void setupTranscribeMode() {
-        List<SpeechLanguageOptionAdapter.DisplayItem> sourceItems = buildSourceDisplayItems(config.getSourceLanguageId());
+        String selectedLangId = externalSourceLangId != null
+                ? externalSourceLangId
+                : config.getSourceLanguageId();
+        List<SpeechLanguageOptionAdapter.DisplayItem> sourceItems = buildSourceDisplayItems(selectedLangId);
         mSourceSingleAdapter = new SpeechLanguageOptionAdapter(getContext(), sourceItems);
         lvSourceSingle.setAdapter(mSourceSingleAdapter);
 
@@ -146,7 +163,11 @@ public class SpeechLanguageConfigFragment extends BottomSheetDialogFragment impl
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 SpeechLanguageOptionAdapter.DisplayItem item = mSourceSingleAdapter.getItem(position);
                 mSourceSingleAdapter.setSelectedLangId(item.langId);
-                SpeechConfigFacade.getInstance(getContext()).saveSelection(processorId, item.langId, null);
+                if (externalSelectionListener != null) {
+                    externalSelectionListener.onLanguageSelected(item.langId);
+                } else {
+                    SpeechConfigFacade.getInstance(getContext()).saveSelection(processorId, item.langId, null);
+                }
             }
         });
     }
@@ -228,9 +249,18 @@ public class SpeechLanguageConfigFragment extends BottomSheetDialogFragment impl
         void onDestroyView();
     }
 
+    /** 外部托管偏好时使用：选中语言后回调，Fragment 不再写入默认配置存储。 */
+    public interface OnExternalSelectionListener {
+        void onLanguageSelected(@NonNull String languageId);
+    }
+
     private Listener mListener;
 
     public void setListener(Listener listener) {
         mListener = listener;
+    }
+
+    public void setExternalSelectionListener(@Nullable OnExternalSelectionListener listener) {
+        externalSelectionListener = listener;
     }
 }

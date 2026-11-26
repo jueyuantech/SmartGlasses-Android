@@ -2,8 +2,7 @@ package com.jueyuantech.glasses;
 
 import android.content.Context;
 
-import com.google.gson.Gson;
-import com.jueyuantech.glasses.bean.UserInfo;
+import com.jueyuantech.glasses.bean.MemberProfile;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.MmkvUtil;
 
@@ -12,11 +11,8 @@ public class UserManager {
     private static volatile UserManager singleton;
     private Context mContext;
 
-    private Gson gson = new Gson();
     private static final String MMKV_KEY_USER_TOKEN = "userToken";
-    private static final String MMKV_KEY_USER_INFO = "userInfo";
-
-    private boolean isLogin;
+    private static final String MMKV_KEY_MEMBER_PROFILE = "memberProfile";
 
     private UserManager(Context context) {
         mContext = context.getApplicationContext();
@@ -49,35 +45,29 @@ public class UserManager {
     public void initUser() {
         LogUtil.mark();
         if (hasToken()) {
-            // TODO backend service
 
+        }
+        if (hasToken() && loadMemberProfile() == null) {
+            clearLoginState();
         }
     }
 
     public boolean isLoggedIn() {
-        return hasUserInfo();
+        return hasToken() && hasMemberProfile();
     }
 
     public void login(String token) {
         // Step 1: 持久化
         saveToken(token);
-        // Step 2: 初始化net
-        // TODO backend service
-
-        // 从后台获取UserInfo
-        //fetchUserInfo();
     }
 
     public void logout() {
-        removeToken();
-        // TODO backend service
-
-        removeUserInfo();
+        clearLoginState();
     }
 
-    public void fetchUserInfo() {
-        // TODO backend service
-
+    public void clearLoginState() {
+        removeToken();
+        removeMemberProfile();
     }
 
     /* Token start */
@@ -98,21 +88,26 @@ public class UserManager {
     }
     /* Token end */
 
-    /* UserInfo start */
-    public Boolean hasUserInfo() {
-        return MmkvUtil.getInstance().have(MMKV_KEY_USER_INFO);
+    /* MemberProfile start */
+    public Boolean hasMemberProfile() {
+        return MmkvUtil.getInstance().have(MMKV_KEY_MEMBER_PROFILE);
     }
 
-    public void saveUserInfo(UserInfo userInfo) {
-        MmkvUtil.getInstance().encodeParcelable(MMKV_KEY_USER_INFO, userInfo);
+    public void saveMemberProfile(MemberProfile profile) {
+        MmkvUtil.getInstance().encodeParcelable(MMKV_KEY_MEMBER_PROFILE, profile);
     }
 
-    public UserInfo loadUserInfo() {
-        return (UserInfo) MmkvUtil.getInstance().decodeParcelable(MMKV_KEY_USER_INFO, UserInfo.class);
+    public MemberProfile loadMemberProfile() {
+        try {
+            return (MemberProfile) MmkvUtil.getInstance().decodeParcelable(MMKV_KEY_MEMBER_PROFILE, MemberProfile.class);
+        } catch (Throwable t) {
+            LogUtil.w("loadMemberProfile failed: " + t.getMessage());
+            return null;
+        }
     }
 
-    public void removeUserInfo() {
-        MmkvUtil.getInstance().removeKey(MMKV_KEY_USER_INFO);
+    public void removeMemberProfile() {
+        MmkvUtil.getInstance().removeKey(MMKV_KEY_MEMBER_PROFILE);
     }
-    /* UserInfo end */
+    /* MemberProfile end */
 }

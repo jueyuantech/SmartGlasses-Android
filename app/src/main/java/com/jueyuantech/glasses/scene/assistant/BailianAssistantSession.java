@@ -41,7 +41,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 final class BailianAssistantSession {
     private static final String LOG_PREFIX = "assistant session: ";
-    private static final long AUTO_PRESS_NO_SPEECH_TIMEOUT_MS = 5000L;
+    private static final long AUTO_PRESS_NO_SPEECH_TIMEOUT_MS = 8000L;
     private static final String BAILIAN_URL = "wss://dashscope.aliyuncs.com/api-ws/v1/inference";
     private static final String BAILIAN_MODEL_ID = "multimodal-dialog";
     private static final String BAILIAN_TTS_VOICE = "longanlang_v3";

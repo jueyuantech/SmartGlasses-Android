@@ -23,9 +23,12 @@ public final class SpeechSelectionStore {
 
     private static final String KEY_PROCESSOR_TRANSCRIBE = "sceneSpeechProcTranscribe";
     private static final String KEY_PROCESSOR_TRANSLATE = "sceneSpeechProcTranslate";
+    private static final String KEY_PROCESSOR_MINUTES = "sceneSpeechProcMinutes";
 
     private static final String DEFAULT_PROCESSOR_TRANSCRIBE = "azure.audio.transcribe";
     private static final String DEFAULT_PROCESSOR_TRANSLATE = "azure.audio.translate";
+    // 会议记录复用转写处理器的语言目录（列表一致），语言偏好由 MinutesLanguageStore 独立保存。
+    private static final String DEFAULT_PROCESSOR_MINUTES = "azure.audio.transcribe";
 
     private static final Gson sGson = new Gson();
 
@@ -58,6 +61,8 @@ public final class SpeechSelectionStore {
             return MmkvUtil.decodeString(KEY_PROCESSOR_TRANSCRIBE, DEFAULT_PROCESSOR_TRANSCRIBE);
         } else if (SttSceneValues.OWNER_TRANSLATE.equals(ownerId)) {
             return MmkvUtil.decodeString(KEY_PROCESSOR_TRANSLATE, DEFAULT_PROCESSOR_TRANSLATE);
+        } else if (SttSceneValues.OWNER_MINUTES.equals(ownerId)) {
+            return MmkvUtil.decodeString(KEY_PROCESSOR_MINUTES, DEFAULT_PROCESSOR_MINUTES);
         }
         return "";
     }
@@ -67,6 +72,8 @@ public final class SpeechSelectionStore {
             MmkvUtil.encode(KEY_PROCESSOR_TRANSCRIBE, processorId);
         } else if (SttSceneValues.OWNER_TRANSLATE.equals(ownerId)) {
             MmkvUtil.encode(KEY_PROCESSOR_TRANSLATE, processorId);
+        } else if (SttSceneValues.OWNER_MINUTES.equals(ownerId)) {
+            MmkvUtil.encode(KEY_PROCESSOR_MINUTES, processorId);
         }
     }
 

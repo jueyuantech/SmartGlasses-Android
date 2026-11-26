@@ -12,7 +12,7 @@ import android.widget.ImageView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
-import com.jueyuantech.glasses.bean.UserInfo;
+import com.jueyuantech.glasses.bean.MemberProfile;
 import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
@@ -27,6 +27,7 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
     private ImageView mBackIv;
     private TextView mUserNameTv;
     private View mDevicesUpdateDotView;
+    private View mAboutUpdateDotView;
     private RelativeLayout mAccountContainerRl;
     private RelativeLayout mDevicesContainerRl;
     private RelativeLayout mPermissionContainerRl;
@@ -58,6 +59,7 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
         mDevicesContainerRl = findViewById(R.id.rl_container_devices);
         mDevicesContainerRl.setOnClickListener(this);
         mDevicesUpdateDotView = findViewById(R.id.view_devices_update_dot);
+        mAboutUpdateDotView = findViewById(R.id.view_about_update_dot);
         mPermissionContainerRl = findViewById(R.id.rl_container_permission);
         mPermissionContainerRl.setOnClickListener(this);
         mBackgroundPermissionContainerRl = findViewById(R.id.rl_container_background_permission);
@@ -78,8 +80,8 @@ public class ProfileActivity extends AppCompatActivity implements View.OnClickLi
         super.onResume();
 
         if (UserManager.getInstance().isLoggedIn()) {
-            UserInfo userInfo = UserManager.getInstance().loadUserInfo();
-            mUserNameTv.setText(userInfo.getPhonenumber());
+            MemberProfile profile = UserManager.getInstance().loadMemberProfile();
+            mUserNameTv.setText(profile == null ? "" : profile.getDisplayNumber());
         } else {
             mUserNameTv.setText(R.string.label_not_logged_in);
         }

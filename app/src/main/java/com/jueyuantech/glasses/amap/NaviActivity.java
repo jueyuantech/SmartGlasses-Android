@@ -40,6 +40,7 @@ import com.amap.api.navi.model.AimLessModeCongestionInfo;
 import com.amap.api.navi.model.AimLessModeStat;
 import com.amap.api.navi.model.NaviInfo;
 import com.amap.api.navi.view.NextTurnTipView;
+import com.jueyuantech.glasses.HomeActivity;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.amap.roadnet.RoadDataPackageManager;
 import com.jueyuantech.glasses.amap.sync.NavInfoMode;
@@ -63,6 +64,8 @@ import java.util.Map;
 
 public class NaviActivity extends AmapRouteActivity {
     private static final long KEEP_ALIVE_INTERVAL_MS = 15_000L;
+    /** 到达目的地后到达页的保留时长，超时后退回 App 与眼镜的主页面。 */
+    private static final long ARRIVAL_EXIT_DELAY_MS = 3_000L;
     private static final String TAG = "NaviActivity";
     private static final String MMKV_ROADNET_SKIP_UPDATE_VERSION_KEY = "roadnet_skip_update_version";
 
@@ -133,6 +136,12 @@ public class NaviActivity extends AmapRouteActivity {
     private Handler mKeepAliveHandler;
     private Runnable mKeepAliveRunnable;
     private boolean mKeepAliveScheduled = false;
+    /** 到达后退主页面的定时器*/
+    private Handler mArrivalExitHandler;
+    private boolean mArrivalExitScheduled;
+    /** 眼镜端主视图切换是否已下发过，避免销毁流程重复下发 HOME。 */
+    private boolean mGlassesHomeRequested;
+    private final Runnable mArrivalExitTask = this::exitToHomeAfterArrival;
     private final DeviceManager.RemoteViewIdListener mRemoteViewIdListener = new DeviceManager.RemoteViewIdListener() {
         @Override
         public void onRemoteViewIdUpdated(int viewId) {
@@ -273,6 +282,11 @@ public class NaviActivity extends AmapRouteActivity {
 
         dismissRoadDataDialogs();
         DeviceManager.getInstance().removeRemoteViewIdListener(mRemoteViewIdListener);
+        cancelArrivalExit();
+        if (mArrivalExitHandler != null) {
+            mArrivalExitHandler.removeCallbacksAndMessages(null);
+            mArrivalExitHandler = null;
+        }
         stopKeepAliveTimer();
         if (mKeepAliveHandler != null) {
             mKeepAliveHandler.removeCallbacksAndMessages(null);
@@ -296,6 +310,10 @@ public class NaviActivity extends AmapRouteActivity {
     }
 
     private void notifyVenusExit() {
+        if (mGlassesHomeRequested) {
+            return;
+        }
+        mGlassesHomeRequested = true;
         DeviceManager.getInstance().requestSetView(VNConstant.View.HOME, null);
     }
 
@@ -303,11 +321,59 @@ public class NaviActivity extends AmapRouteActivity {
         mAMapNavi.stopNavi();
     }
 
+    /* ==================== 到达后退回主页面 ==================== */
+
+    /** 到达目的地：到达页只保留 ARRIVAL_EXIT_DELAY_MS，之后眼镜与 App 一起退回主页；重复回调只生效一次。 */
+    private void scheduleArrivalExitToHome() {
+        if (mArrivalExitScheduled) {
+            return;
+        }
+        mArrivalExitScheduled = true;
+        if (mArrivalExitHandler == null) {
+            mArrivalExitHandler = new Handler(Looper.getMainLooper());
+        }
+        mArrivalExitHandler.removeCallbacks(mArrivalExitTask);
+        mArrivalExitHandler.postDelayed(mArrivalExitTask, ARRIVAL_EXIT_DELAY_MS);
+        LogUtil.i("nav arrival detected, exit to home in " + ARRIVAL_EXIT_DELAY_MS + "ms");
+    }
+
+    private void cancelArrivalExit() {
+        mArrivalExitScheduled = false;
+        if (mArrivalExitHandler == null) {
+            return;
+        }
+        mArrivalExitHandler.removeCallbacks(mArrivalExitTask);
+    }
+
+    /**
+     * 到达页展示超时：先让眼镜切回主视图，再清掉导航页与其底下的 AMap 路线页，使 App 回到主页面。
+     * App 与眼镜（固件）使用同一套行为：到达后延迟 3 秒回主页面。
+     */
+    private void exitToHomeAfterArrival() {
+        mArrivalExitScheduled = false;
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        LogUtil.i("nav arrival display timeout, back to home");
+        notifyVenusExit();
+        if (mAMapNavi != null) {
+            mAMapNavi.stopNavi();
+        }
+        Intent homeIntent = new Intent(this, HomeActivity.class);
+        homeIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(homeIntent);
+        finish();
+    }
+
     private BroadcastReceiver exitFromVenusReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             EXIT_FROM_VENUS = true;
-            finish();
+            runOnUiThread(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    finish();
+                }
+            });
         }
     };
     /* VenusAppBaseActivity END */
@@ -576,6 +642,11 @@ public class NaviActivity extends AmapRouteActivity {
         @Override
         public void onEndEmulatorNavi() {
             LogUtil.mark();
+            // 模拟导航结束不会走 onArriveDestination，这里按同一套规则处理：先发到达态，再延迟退回主页面。
+            if (mSyncAgent != null) {
+                mSyncAgent.onArriveDestination();
+            }
+            scheduleArrivalExitToHome();
         }
 
         @Override
@@ -584,6 +655,7 @@ public class NaviActivity extends AmapRouteActivity {
             if (mSyncAgent != null) {
                 mSyncAgent.onArriveDestination();
             }
+            scheduleArrivalExitToHome();
         }
 
         @Override

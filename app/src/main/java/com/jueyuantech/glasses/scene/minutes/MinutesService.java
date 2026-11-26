@@ -269,7 +269,7 @@ public class MinutesService extends Service {
     private void enterRemoteRecorder(final boolean openSpeechAfterSetView) {
         if (!shouldControlRemoteRecorder()) {
             if (openSpeechAfterSetView && speechSession == null) {
-                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(), speechCallback);
+                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(this), speechCallback);
             }
             return;
         }
@@ -277,7 +277,7 @@ public class MinutesService extends Service {
         if (client == null) {
             LogUtil.w("MinutesRemote enter skipped because minutes ext client is null");
             if (openSpeechAfterSetView && speechSession == null) {
-                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(), speechCallback);
+                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(this), speechCallback);
             }
             return;
         }
@@ -290,7 +290,7 @@ public class MinutesService extends Service {
             remoteRecorderViewEntered = true;
             sendRemoteRecordingState();
             if (openSpeechAfterSetView && speechSession == null) {
-                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(), speechCallback);
+                speechSession = Speech.service(this).openSession(MinutesSpeechSpecFactory.build(this), speechCallback);
             }
             return;
         }
@@ -312,7 +312,7 @@ public class MinutesService extends Service {
                         public void run() {
                             if (token == remoteCommandToken && activeRecordId > 0L && speechSession == null) {
                                 speechSession = Speech.service(MinutesService.this).openSession(
-                                        MinutesSpeechSpecFactory.build(), speechCallback);
+                                        MinutesSpeechSpecFactory.build(MinutesService.this), speechCallback);
                             }
                         }
                     }, OPEN_SPEECH_AFTER_SET_VIEW_DELAY_MS);

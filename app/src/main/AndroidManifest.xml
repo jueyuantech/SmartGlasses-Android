@@ -264,6 +264,11 @@
             android:exported="false"
             android:screenOrientation="portrait" />
         <activity
+            android:name=".scene.minutes.MinutesSettingsActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+        <activity
             android:name=".scene.minutes.MinutesDetailActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:exported="false"

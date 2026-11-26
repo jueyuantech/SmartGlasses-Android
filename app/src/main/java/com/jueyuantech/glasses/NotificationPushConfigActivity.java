@@ -510,6 +510,7 @@ public class NotificationPushConfigActivity extends AppCompatActivity implements
         SimpleDateFormat venusSysSdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         TimeConfig timeConfig = new TimeConfig();
         timeConfig.setTime(venusSysSdf.format(new java.util.Date()));
+        timeConfig.setTimestamp(System.currentTimeMillis());
         notificationInfo.setTimeConfig(timeConfig);
 
         // 设置应用图标

@@ -31,21 +31,8 @@
             android:layout_centerHorizontal="true"
             android:layout_centerVertical="true"
             android:text="@string/title_app_feedback"
-            android:textAppearance="@style/TextAppearance.AppCompat.Large"
-            android:textSize="25dip"
+            android:textSize="20sp"
             android:textStyle="bold" />
-
-        <ImageView
-            android:id="@+id/iv_help"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="20dp"
-            android:padding="5dp"
-            android:visibility="gone"
-            android:src="@drawable/baseline_help_24" />
     </RelativeLayout>
 
     <com.google.android.material.card.MaterialCardView
@@ -53,8 +40,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:layout_marginStart="30dp"
-        android:layout_marginEnd="30dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
         android:layout_marginBottom="45dp"
         app:cardCornerRadius="10dp"
         app:cardElevation="2dp">
@@ -70,98 +57,162 @@
             android:textStyle="bold" />
     </com.google.android.material.card.MaterialCardView>
 
-    <LinearLayout
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@id/rl_container_header"
         android:layout_above="@id/card_commit"
-        android:layout_marginTop="30dp"
-        android:orientation="vertical"
-        android:paddingHorizontal="30dp"
-        android:paddingBottom="24dp">
+        android:layout_marginTop="16dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="24dp"
+        android:scrollbars="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/tv_content_label"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/label_feedback_problem_desc"
-                android:textAppearance="@style/TextAppearance.AppCompat.Medium"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tv_content_count"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/feedback_content_count_zero"
-                android:textAppearance="@style/TextAppearance.AppCompat.Small"
-                android:textColor="@color/text_secondary" />
-        </LinearLayout>
-
-        <RelativeLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="10dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_et_input"
-            android:paddingHorizontal="15dp"
-            android:paddingVertical="10dp">
-
-            <EditText
-                android:id="@+id/et_content"
+            <!-- 内容描述 -->
+            <RelativeLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_alignParentTop="true"
-                android:layout_margin="5dp"
-                android:background="@null"
-                android:gravity="top|start"
-                android:inputType="textCapSentences|textMultiLine"
-                android:minLines="8"
-                android:scrollbars="vertical" />
-        </RelativeLayout>
+                android:layout_height="160dp"
+                android:background="@drawable/bg_et_input"
+                android:paddingHorizontal="15dp"
+                android:paddingVertical="10dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+                <EditText
+                    android:id="@+id/et_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_above="@id/tv_content_count"
+                    android:layout_alignParentTop="true"
+                    android:background="@null"
+                    android:gravity="top|start"
+                    android:hint="@string/label_feedback_problem_desc"
+                    android:inputType="textCapSentences|textMultiLine"
+                    android:scrollbars="vertical" />
 
-            <TextView
-                android:id="@+id/tv_contact_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/label_feedback_contact"
-                android:textAppearance="@style/TextAppearance.AppCompat.Medium"
-                android:textStyle="bold" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/tv_content_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_alignParentEnd="true"
+                    android:layout_alignParentBottom="true"
+                    android:text="@string/feedback_content_count_zero"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+            </RelativeLayout>
 
-        <RelativeLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_et_input"
-            android:paddingHorizontal="15dp"
-            android:paddingVertical="10dp">
-
-            <EditText
-                android:id="@+id/et_contact"
+            <!-- 问题类型：label + 下拉，一行（样式与其它输入框统一） -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_alignParentTop="true"
-                android:layout_margin="5dp"
-                android:background="@null"
-                android:hint="@string/hint_feedback_contact"
-                android:imeOptions="actionDone"
-                android:inputType="text"
-                android:maxLines="1" />
-        </RelativeLayout>
-    </LinearLayout>
+                android:layout_marginTop="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="72dp"
+                    android:text="@string/label_feedback_problem_type"
+                    android:textSize="15sp" />
+
+                <RelativeLayout
+                    android:id="@+id/rl_problem_type"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_et_input"
+                    android:paddingHorizontal="12dp">
+
+                    <androidx.appcompat.widget.AppCompatAutoCompleteTextView
+                        android:id="@+id/actv_problem_type"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@null"
+                        android:contentDescription="@string/label_feedback_problem_type"
+                        android:cursorVisible="false"
+                        android:drawableEnd="@drawable/baseline_arrow_drop_down_24"
+                        android:drawablePadding="4dp"
+                        android:inputType="none"
+                        android:textSize="15sp" />
+                </RelativeLayout>
+            </LinearLayout>
+
+            <!-- 联系方式：label + 输入框 + 切换图标，一行 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="72dp"
+                    android:text="@string/label_feedback_contact"
+                    android:textSize="15sp" />
+
+                <RelativeLayout
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_et_input"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="4dp">
+
+                    <EditText
+                        android:id="@+id/et_contact"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_toStartOf="@id/divider_contact"
+                        android:background="@null"
+                        android:hint="@string/hint_feedback_phone"
+                        android:imeOptions="actionDone"
+                        android:inputType="phone"
+                        android:maxLines="1"
+                        android:textSize="15sp" />
+
+                    <View
+                        android:id="@+id/divider_contact"
+                        android:layout_width="1dp"
+                        android:layout_height="24dp"
+                        android:layout_centerVertical="true"
+                        android:layout_marginEnd="4dp"
+                        android:layout_toStartOf="@id/iv_contact_toggle"
+                        android:background="@color/gray_700" />
+
+                    <ImageView
+                        android:id="@+id/iv_contact_toggle"
+                        android:layout_width="40dp"
+                        android:layout_height="match_parent"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:contentDescription="@string/feedback_contact_switch"
+                        android:padding="8dp"
+                        android:src="@drawable/baseline_phone_iphone_24" />
+                </RelativeLayout>
+            </LinearLayout>
+
+            <!-- 附件：方框空占位，逐张添加 -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/label_feedback_attachment"
+                android:textSize="15sp" />
+
+            <LinearLayout
+                android:id="@+id/ll_image_grid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </ScrollView>
 </RelativeLayout>

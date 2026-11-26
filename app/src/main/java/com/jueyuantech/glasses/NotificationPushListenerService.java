@@ -22,6 +22,7 @@ import com.jueyuantech.glasses.device.DeviceManager;
 import com.jueyuantech.glasses.util.AppUtil;
 import com.jueyuantech.glasses.util.BitmapUtil;
 import com.jueyuantech.glasses.util.LogUtil;
+import com.jueyuantech.glasses.util.NotificationTextUtil;
 import com.jueyuantech.venussdk.VNUtils;
 import com.jueyuantech.venussdk.bean.TimeConfig;
 import com.jueyuantech.venussdk.bean.VNNotificationInfo;
@@ -45,10 +46,18 @@ public class NotificationPushListenerService extends NotificationListenerService
 
         Bundle extras = sbn.getNotification().extras;
         int id = sbn.getId();
-        String title = extras.getString(Notification.EXTRA_TITLE);
-        String text = extras.getString(Notification.EXTRA_TEXT);
+        // 微信单聊等 MessagingStyle 通知可能不带 EXTRA_TITLE / EXTRA_TEXT（发送人与正文在 EXTRA_MESSAGES 里），
+        // 直接读这两个字段会得到空标题空正文，眼镜端就表现为收不到单聊消息。统一走解析器兜底。
+        NotificationTextUtil.Content content = NotificationTextUtil.resolve(extras);
+        String title = content.getTitle();
+        String text = content.getText();
         long postTime = sbn.getPostTime();
         LogUtil.i("Notification - id: " + id + ", packageName: " + packageName + ", title: " + title + ", text: " + text + ", postTime: " + postTime);
+        LogUtil.i("Notification raw extras - title: " + rawString(extras, Notification.EXTRA_TITLE)
+                + ", text: " + rawString(extras, Notification.EXTRA_TEXT)
+                + ", bigText: " + rawString(extras, Notification.EXTRA_BIG_TEXT)
+                + ", conversationTitle: " + rawString(extras, Notification.EXTRA_CONVERSATION_TITLE)
+                + ", hasMessages: " + (null != extras && null != extras.get(Notification.EXTRA_MESSAGES)));
 
         String sbnStr = sbn.toString();
         LogUtil.i("Notification sbnStr " + sbnStr);
@@ -64,6 +73,7 @@ public class NotificationPushListenerService extends NotificationListenerService
         SimpleDateFormat venusSysSdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
         TimeConfig timeConfig = new TimeConfig();
         timeConfig.setTime(venusSysSdf.format(new java.util.Date()));
+        timeConfig.setTimestamp(System.currentTimeMillis());
         notificationInfo.setTimeConfig(timeConfig);
 
         notificationInfo.setType(0);
@@ -113,8 +123,18 @@ public class NotificationPushListenerService extends NotificationListenerService
         }
     }
 
-    private byte[] getVenusBmpBytes(Bitmap bitmap) {
-        if (null == bitmap) {
+    private static String rawString(Bundle extras, String key) {
+        if (extras == null) {
+            return null;
+        }
+        try {
+            return extras.getString(key);
+        } catch (RuntimeException error) {
+            return "error:" + error.getClass().getSimpleName();
+        }
+    }
+
+    private byte[] getVenusBmpBytes(Bitmap bitmap) {        if (null == bitmap) {
             return new byte[0];
         }
 

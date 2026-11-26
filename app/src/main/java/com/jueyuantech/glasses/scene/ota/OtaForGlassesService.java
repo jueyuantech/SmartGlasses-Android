@@ -9,23 +9,32 @@ import android.app.Service;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
+import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
+import com.google.gson.Gson;
+import com.jueyuantech.glasses.FirmwareUpdateNoticeManager;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.common.Constants;
 import com.jueyuantech.glasses.device.DeviceConnectionStage;
 import com.jueyuantech.glasses.device.DeviceManager;
+import com.jueyuantech.glasses.net.bean.v2.LatestFwInfoV2;
+import com.jueyuantech.glasses.net.bean.v2.LatestFwRspV2;
 import com.jueyuantech.venussdk.VNTwin;
+import com.jueyuantech.venussdk.bean.VNDeviceInfo;
 import com.jueyuantech.venussdk.ota.OtaBoot2Bundle;
 import com.jueyuantech.venussdk.ota.OtaFileOpenBusyException;
 import com.jueyuantech.venussdk.ota.OtaLabels;
@@ -57,10 +66,14 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import okhttp3.Call;
 
 /**
  * H6 直连 OTA 业务 Service。
@@ -81,21 +94,73 @@ public class OtaForGlassesService extends Service {
     /** 刷新一次运行态（链路/OtaChan/设备）并回写快照。 */
     public static final String ACTION_REFRESH_STATUS =
             "com.jueyuantech.glasses.action.H6_DIRECT_OTA_REFRESH_STATUS";
-    /** 请求停止执行窗自动轮询（不阻塞，轮询线程在下一轮退出）。 */
-    public static final String ACTION_STOP_POLLING =
-            "com.jueyuantech.glasses.action.H6_DIRECT_OTA_STOP_POLLING";
     /** 正式业务「传输」：建链 → 识别外部升级包 → 上传整包。 */
     public static final String ACTION_OTA_TRANSFER_EXTERNAL =
             "com.jueyuantech.glasses.action.H6_DIRECT_OTA_TRANSFER_EXTERNAL";
     /** 正式业务「升级」：START（0x09 自动走 boot2 前置刷写）→ 执行窗轮询 → REBOOT 复核。 */
     public static final String ACTION_OTA_START_DIRECT =
             "com.jueyuantech.glasses.action.H6_DIRECT_OTA_START_DIRECT";
+    /**
+     * 探测设备侧是否仍存在未收尾的升级会话。
+     *
+     * <p>App 进程重启后本地运行快照会丢失，但设备侧升级记录仍在。链路就绪后由页面发起本动作，
+     * 经 QUERY 核对后决定是否提示用户继续未完成的升级。</p>
+     */
+    public static final String ACTION_PROBE_RESUME =
+            "com.jueyuantech.glasses.action.H6_DIRECT_OTA_PROBE_RESUME";
+
+    /**
+     * 用户从恢复弹窗进入固件页：撤掉静默阶段遗留的前台通知。
+     * 仅在非在途干活态执行；手动开始升级后由正式流程重新挂前台通知保活。
+     */
+    public static final String ACTION_DETACH_NOTIFICATION =
+            "com.jueyuantech.glasses.action.H6_DIRECT_OTA_DETACH_NOTIFICATION";
 
     /** 正式业务传入的原始升级包路径（未解压；由 Service 统一解压与校验）。 */
     public static final String EXTRA_PACKAGE_PATH = "extra_package_path";
 
+    /** 静默准备传入的固件信息 JSON（LatestFwRspV2 原始响应）。 */
+    public static final String EXTRA_FW_INFO_JSON = "extra_fw_info_json";
+
+    /** 正式业务透传的升级前固件版本，仅用于升级成功上报。 */
+    public static final String EXTRA_FW_FROM = "extra_fw_from";
+    /** 正式业务透传的目标固件版本，仅用于升级成功上报。 */
+    public static final String EXTRA_FW_TO = "extra_fw_to";
+
+    /**
+     * 本地调试入口标记：本次传输使用用户从本地选择的升级包（无云端固件信息）。
+     * 置位后服务侧跳过云端就绪判定与状态改写（不清红点、不清「静默就绪」、会话来源固定完整流程），
+     * 且升级成功后不上报固件版本——避免调试行为污染正常业务状态。
+     */
+    public static final String EXTRA_LOCAL_PACKAGE = "extra_local_package";
+
+    /**
+     * 静默准备：后台自动完成固件下载 + 传输两阶段。
+     * 由固件版本检测（FirmwareUpdateNoticeManager）在检测到新版本时触发。
+     * 出错不提示用户，只记日志。
+     */
+    public static final String ACTION_SILENT_PREPARE =
+            "com.jueyuantech.glasses.action.H6_DIRECT_OTA_SILENT_PREPARE";
+
+    /**
+     * 停止并清除当前静默任务：用户手动检测并升级时调用。
+     * 一律「清除重来、不做续传」——打断在途静默任务，清除本地记录与静默态，交手动流程从下载起重走。
+     */
+    public static final String ACTION_SILENT_CANCEL =
+            "com.jueyuantech.glasses.action.H6_DIRECT_OTA_SILENT_CANCEL";
+
     private static final String NOTIFICATION_CHANNEL_ID = "h6_direct_ota_channel";
+    /** 结果通知渠道：与进度通知分离，终态才用，可被用户清除（进度渠道为低优先级静默）。 */
+    private static final String RESULT_CHANNEL_ID = "h6_direct_ota_result_channel";
     private static final int FOREGROUND_ID = 10088;
+    /** 结果通知 ID：与前台进度通知分离，便于终态独立挂载/清除。 */
+    private static final int RESULT_NOTIFICATION_ID = 10089;
+    /** 静默传输入口前的眼镜电量下限（%）*/
+    private static final int MIN_GLASSES_BATTERY_FOR_OTA = 70;
+    /** 静默传输入口前的手机电量下限（%） */
+    private static final int MIN_PHONE_BATTERY_FOR_OTA = 30;
+    /** 探测时联网核对云端版本的等待超时（ms）。 */
+    private static final long CLOUD_FW_QUERY_TIMEOUT_MS = 15_000L;
     private static final long CONNECT_TIMEOUT_MS = 25_000L;
     /** 安全模式/OTA 复位后的重连宽限，放宽到 90s。 */
     private static final long SAFE_MODE_RECONNECT_GRACE_MS = 90_000L;
@@ -123,6 +188,12 @@ public class OtaForGlassesService extends Service {
     private static final long UPLOAD_STAGE_WINDOW_MS = 150L * STAGE_POLL_INTERVAL_MS;
     /** 执行窗口（START 后等设备烧录到可重启阶段）：预算 1380 次 × 2s = 2760s。 */
     private static final long EXEC_WINDOW_MS = 1_380L * STAGE_POLL_INTERVAL_MS;
+    /**
+     * START 结果未知（无有效回帧）/被拒（0x01）后「接管执行窗」的预算：设备此时已过 START 并在自行
+     * 校验/升级/备份，接管只是把已开始的升级看护到收尾，无需按完整执行窗预算等待，取 300 次 × 2s = 600s。
+     * 到点仍未收尾按「窗口耗尽」处置（界面保留失败态待用户重试，重试会再次接管，不丢设备侧进度）。
+     */
+    private static final long START_TAKEOVER_WINDOW_MS = 300L * STAGE_POLL_INTERVAL_MS;
     /** 收尾窗口：REBOOT 后等设备真正断链复位的最长等待（设备右耳冷启动 + boot2 拷贝需 ≥30s）。 */
     private static final long REBOOT_DISCONNECT_WAIT_MS = 30_000L;
     /** 收尾窗口：设备复位后自动回连的等待时长，超时则显式断开并重建链路。 */
@@ -182,6 +253,11 @@ public class OtaForGlassesService extends Service {
     private static final long ABORT_IDLE_WAIT_MAX_MS = 30_000L;
     private static final long ABORT_IDLE_POLL_MS = 3_000L;
     /**
+     * 设备侧 FILE 上传会话固定使用 sessionId=0（与 SDK {@code FILE_UPLOAD_SESSION_ID} 一致）：
+     * 供残留会话清场时，在未重新 OPEN 之前显式关闭设备侧残留的 FILE 会话。
+     */
+    private static final int FILE_UPLOAD_SESSION_ID = 0;
+    /**
      * START 被拒 0x01（STATE_ERR 状态校验拒绝）后，等待多久再 QUERY 核对的静止窗（3~5s）。
      */
     private static final long START_REFUSAL_QUERY_DELAY_MS = 4_000L;
@@ -193,6 +269,8 @@ public class OtaForGlassesService extends Service {
             "设备连续多轮无有效回帧，请同时断电≥15s 后重上电，等约 1 分钟再重连复探";
 
     private final ExecutorService sessionExecutor = Executors.newSingleThreadExecutor();
+    /** 静默取消收敛专用线程：避免被在途静默任务占住 sessionExecutor 时无法执行取消。 */
+    private final ExecutorService silentCancelExecutor = Executors.newSingleThreadExecutor();
     /** 执行窗轮询专用单线程：与 sessionExecutor 分离，避免 START 后的自动轮询堵住业务动作线程。 */
     private final ExecutorService stagePollerExecutor = Executors.newSingleThreadExecutor();
     private final DeviceManager deviceManager = DeviceManager.getInstance();
@@ -204,6 +282,42 @@ public class OtaForGlassesService extends Service {
     private NotificationManager notificationManager;
     @Nullable
     private NotificationCompat.Builder notificationBuilder;
+    /**
+     * 传输期间持有的 CPU WakeLock：前台 Service 已保活进程，但灭屏后 Doze 仍会挂起 CPU，
+     * 导致蓝牙帧 ACK 等待超时、传输卡死。传输阶段持有，进入终态时释放。
+     */
+    @Nullable
+    private PowerManager.WakeLock otaWakeLock;
+    /** 进度刷新节流：进度回调高频触发，最多每 200ms 更新一次。 */
+    private long lastNotificationProgressUpdateMs;
+    /** 通知文案去重：与上次一致的文案+进度不重复 notify，避免无意义刷新。 */
+    private String lastNotificationText = "";
+    private int lastNotificationPercent = Integer.MIN_VALUE;
+    /** 已就该终态发过收尾通知的相位：避免同一终态重复发通知；回到在途态时复位。 */
+    private int lastTerminalNotifiedPhase = Integer.MIN_VALUE;
+    /**
+     * 静默模式标志：由固件检测自动触发的下载+传输流程。
+     * 静默模式下：失败不提示用户、用户进入界面能看到进度但不被强制停留。
+     */
+    private volatile boolean silentMode = false;
+    /**
+     * 本地调试入口标志：本次传输由设备信息页的「本地升级」入口发起（本地包，无云端固件信息）。
+     * 置位后跳过云端状态改写（红点 / 静默就绪 / 会话来源）与成功上报，其余链路与正式升级完全一致。
+     * 每次传输入口按传入标记重设；静默准备一律复位，避免跨会话残留。
+     */
+    private volatile boolean localMode = false;
+    /** 在途静默任务的句柄：用户手动升级时据此打断（清除重来、不续传）。 */
+    private volatile Future<?> silentTaskFuture;
+    /** 在途静默取消任务：避免重复发起清场。 */
+    private volatile Future<?> silentCancelFuture;
+    /** 静默取消标志：置位后静默任务在检查点处提前退出，由 finally 完成清理。 */
+    private volatile boolean silentCancelRequested;
+    /** 静默下载的网络句柄：用户手动升级时需真正 cancel 底层下载。 */
+    @Nullable
+    private volatile Call silentDownloadCall;
+    /** 在途静默任务 token：用来废弃取消后的旧回调。 */
+    private final AtomicInteger silentTaskTokenSeed = new AtomicInteger();
+    private volatile int activeSilentTaskToken;
 
     private volatile boolean destroyed;
     private volatile boolean serviceStopping;
@@ -214,10 +328,8 @@ public class OtaForGlassesService extends Service {
     private volatile int cachedBoot2Kind = VNTwin.BOOT2_KIND_NOT_CHECKED;
     private volatile int cachedRapBoot2Kind = -1;
     private volatile boolean cachedBoot2DualCapable;
-    /** 执行窗自动轮询是否进行中（供 UI 显示与「停止轮询」门控）。 */
+    /** 执行窗自动轮询是否进行中（供 UI 显示）。 */
     private volatile boolean stagePollingActive;
-    /** 用户是否已请求终止执行窗自动轮询。 */
-    private volatile boolean stagePollCancelRequested;
     /** QUERY 85B 档 rap_fs_mount 的日志去重：同一 stage 只记一行。 */
     private volatile int rapFsLoggedStage = -1;
     /** 右耳数据区损坏是否已提示过（每会话至多一次）。 */
@@ -229,6 +341,11 @@ public class OtaForGlassesService extends Service {
      * 每次入口探测按本次 QUERY 实况重设——任一次 QUERY 有回帧即自动放行。</p>
      */
     private volatile boolean commandChannelSilentSuspected;
+
+    /** 页面透传的升级前固件版本，仅用于升级成功上报。 */
+    private volatile String otaFwFrom = "";
+    /** 页面透传的目标固件版本，仅用于升级成功上报。 */
+    private volatile String otaFwTo = "";
 
     private final DeviceManager.DeviceServiceListener deviceServiceListener =
             state -> refreshRuntimeState("Device service state changed: " + state);
@@ -273,14 +390,35 @@ public class OtaForGlassesService extends Service {
         public void onError(int code, String message) {
             String error = "OtaChan error(" + code + "): " + message;
             store.setError(error);
-            updateNotificationContent(getString(R.string.ota_notif_failed));
+            // 静默模式失败不提示用户；其余情况仅在确有在途会话（已挂通知）时更新，避免误报。
+            if (!silentMode) {
+                updateNotificationContent(getString(R.string.ota_notif_failed));
+            }
         }
     };
 
+    /**
+     * 向 Service 投递动作。
+     *
+     * <p>「长时后台作业」（传输/升级/静默准备）以前台服务方式拉起，保证进程在灭屏/后台期间存活；
+     * 纯交互类动作（刷新状态、撤通知、探测续走、取消静默）走普通 {@code startService}，
+     * 不因一次交互就在通知栏挂出/改动通知——通知只在确有在途作业时存在。</p>
+     */
     public static void sendAction(@NonNull Context context, @NonNull String action) {
         Intent intent = new Intent(context, OtaForGlassesService.class);
         intent.setAction(action);
-        ContextCompat.startForegroundService(context, intent);
+        if (requiresForegroundService(action)) {
+            ContextCompat.startForegroundService(context, intent);
+        } else {
+            context.startService(intent);
+        }
+    }
+
+    /** 该动作是否属长时后台作业（须前台服务保活，并要求系统契约在前台通知中呈现进度）。 */
+    private static boolean requiresForegroundService(@NonNull String action) {
+        return ACTION_OTA_TRANSFER_EXTERNAL.equals(action)
+                || ACTION_OTA_START_DIRECT.equals(action)
+                || ACTION_SILENT_PREPARE.equals(action);
     }
 
     @Nullable
@@ -293,7 +431,8 @@ public class OtaForGlassesService extends Service {
     public void onCreate() {
         super.onCreate();
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        ensureForeground(getString(R.string.ota_notif_idle));
+        // 不在此预挂前台通知：通知只在确有在途作业（由 onStartCommand 按动作类型拉起）时出现，
+        // 避免服务常驻期间在通知栏残留一条与真实进度无关的「空闲」通知。
         store.setServiceRunning(true);
         store.updateStage(getString(R.string.ota_direct_stage_idle),
                 getString(R.string.ota_direct_detail_service_created));
@@ -310,21 +449,80 @@ public class OtaForGlassesService extends Service {
             return START_NOT_STICKY;
         }
         String action = intent.getAction();
+        captureFirmwareVersions(intent);
         store.appendLog("[Action] " + simpleActionName(action));
+        // 系统契约：以 startForegroundService 拉起时须在 5s 内 startForeground。故「长时后台作业」动作
+        // 在此补挂/刷新前台通知；纯交互动作仅在已有在途作业（通知已挂）时同步，不在通知栏新挂/残留。
+        if (requiresForegroundService(action)) {
+            // 用「该动作将进入的阶段」作初始文案，避免挂起瞬间闪出与任务无关的旧文案。
+            ensureForeground(initialNotificationTextFor(action));
+        } else if (notificationBuilder != null) {
+            updateNotificationContent(buildNotificationText());
+        }
         switch (action) {
             case ACTION_REFRESH_STATUS:
                 submitAsync(this::handleRefreshStatus);
                 break;
-            case ACTION_STOP_POLLING:
-                // 只置取消标志，就地返回；正在跑的轮询线程会在下一轮 QUERY 后自行退出。
-                requestStopStagePolling();
-                break;
             case ACTION_OTA_TRANSFER_EXTERNAL:
+                // 本地调试入口标记随本次传输重设：正式入口不带该标记，即复位为非本地。
+                localMode = intent.getBooleanExtra(EXTRA_LOCAL_PACKAGE, false);
                 submitAsync(() -> handleTransferExternalPackage(
                         intent.getStringExtra(EXTRA_PACKAGE_PATH)));
                 break;
             case ACTION_OTA_START_DIRECT:
                 submitAsync(this::handleStartDirect);
+                break;
+            case ACTION_PROBE_RESUME:
+                submitAsync(this::handleProbeResume);
+                break;
+            case ACTION_DETACH_NOTIFICATION:
+                submitAsync(this::handleDetachNotification);
+                break;
+            case ACTION_SILENT_PREPARE:
+                if (!FirmwareUpdateNoticeManager.isSilentOtaEnabled()) {
+                    store.appendLog("[ota-silent] feature disabled, ignore silent prepare");
+                    break;
+                }
+                silentCancelRequested = false;
+                store.setSilentCanceling(false);
+                // 静默准备是云端业务路径：复位本地调试标记，避免跨会话残留。
+                localMode = false;
+                final String silentFwInfoJson = intent.getStringExtra(EXTRA_FW_INFO_JSON);
+                silentTaskFuture = sessionExecutor.submit(() -> {
+                    try {
+                        handleSilentPrepare(silentFwInfoJson);
+                    } catch (Throwable throwable) {
+                        store.setError(safeMessage(throwable));
+                    }
+                });
+                break;
+            case ACTION_SILENT_CANCEL:
+                // 仅当确有在途静默任务时才打断：静默已完成（就绪包待升级）时不得误清，保护「静默就绪」。
+                if (hasInFlightSilentTask()) {
+                    // 先同步置取消标志并打断在途静默任务，使其阻塞中的下载等待尽快中断；
+                    // 真正的清理与 ABORT 收敛走独立线程，避免被 sessionExecutor 中的在途静默任务堵住。
+                    silentCancelRequested = true;
+                    store.setSilentCanceling(true);
+                    cancelSilentDownloadCall();
+                    Future<?> task = silentTaskFuture;
+                    if (task != null && !task.isDone()) {
+                        task.cancel(true);
+                    }
+                    Future<?> cancelTask = silentCancelFuture;
+                    if (cancelTask == null || cancelTask.isDone()) {
+                        silentCancelFuture = silentCancelExecutor.submit(() -> {
+                            try {
+                                handleSilentCancel();
+                            } catch (Throwable throwable) {
+                                store.appendLog("[ota-silent] silent cancel failed: " + safeMessage(throwable));
+                                store.setSilentCanceling(false);
+                            }
+                        });
+                    }
+                } else {
+                    store.appendLog("[ota-silent] 无在途静默任务，忽略取消请求（保护已就绪的静默包）");
+                    store.setSilentCanceling(false);
+                }
                 break;
             default:
                 store.appendLog("Unknown action: " + action);
@@ -337,6 +535,7 @@ public class OtaForGlassesService extends Service {
     public void onDestroy() {
         destroyed = true;
         serviceStopping = true;
+        releaseOtaWakeLock();
         try {
             deviceManager.removeDeviceServiceListener(deviceServiceListener);
         } catch (Throwable ignore) {
@@ -350,6 +549,7 @@ public class OtaForGlassesService extends Service {
         } catch (Throwable ignore) {
         }
         sessionExecutor.shutdownNow();
+        silentCancelExecutor.shutdownNow();
         stagePollerExecutor.shutdownNow();
         store.setStagePolling(false);
         store.markIdle(getString(R.string.ota_direct_detail_service_stopped));
@@ -364,7 +564,9 @@ public class OtaForGlassesService extends Service {
             } catch (Throwable throwable) {
                 String message = safeMessage(throwable);
                 store.setError(message);
-                updateNotificationContent(getString(R.string.ota_notif_failed));
+                if (!silentMode) {
+                    updateNotificationContent(getString(R.string.ota_notif_failed));
+                }
             }
         });
     }
@@ -410,6 +612,37 @@ public class OtaForGlassesService extends Service {
         updateNotificationContent(buildNotificationText());
     }
 
+
+    /**
+     * 获取 CPU WakeLock：传输阶段用户可退出页面、灭屏，须保证 CPU 不休眠以维持蓝牙帧收发与 ACK 等待。
+     */
+    @SuppressLint("WakelockTimeout")
+    private void acquireOtaWakeLock() {
+        if (otaWakeLock != null && otaWakeLock.isHeld()) {
+            return;
+        }
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (pm == null) {
+            store.appendLog("[ota-wake] PowerManager unavailable, skip wake lock");
+            return;
+        }
+        otaWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GlassesOta:transfer");
+        otaWakeLock.setReferenceCounted(false);
+        otaWakeLock.acquire();
+        store.appendLog("[ota-wake] WakeLock acquired");
+    }
+
+    /** 释放 CPU WakeLock：传输进入终态或 Service 销毁时调用。 */
+    private void releaseOtaWakeLock() {
+        if (otaWakeLock != null && otaWakeLock.isHeld()) {
+            try {
+                otaWakeLock.release();
+                store.appendLog("[ota-wake] WakeLock released");
+            } catch (Throwable ignore) {
+            }
+        }
+        otaWakeLock = null;
+    }
     /**
      * 统一写入直连升级阶段；进入终态（完成 / 已是最新 / 失败）时释放 OTA 数据信道（OtaChan）。
      *
@@ -423,9 +656,37 @@ public class OtaForGlassesService extends Service {
     private void setDirectPhase(int phase) {
         store.setDirectPhase(phase);
         if (phase == OtaForGlassesStore.DIRECT_PHASE_DONE
+                || phase == OtaForGlassesStore.DIRECT_PHASE_ALREADY_LATEST) {
+            // 升级完成 / 设备已持有相同整包：本次升级会话已收尾，清掉本地未收尾记录。
+            OtaForGlassesStore.clearUpgradePending(boundDeviceSn());
+        }
+        if (phase == OtaForGlassesStore.DIRECT_PHASE_DONE
                 || phase == OtaForGlassesStore.DIRECT_PHASE_ALREADY_LATEST
                 || phase == OtaForGlassesStore.DIRECT_PHASE_FAILED) {
             releaseOtaChan();
+            releaseOtaWakeLock();
+            // 终态：结束前台通知（成功/已最新即自动关闭；失败改发一条可清除的结果通知）。
+            settleNotificationOnTerminal(phase);
+        } else {
+            // 回到在途态：允许下一次终态再次发收尾通知。
+            lastTerminalNotifiedPhase = Integer.MIN_VALUE;
+        }
+    }
+
+    /**
+     * 终态收尾通知：先结束前台进度通知（使其随任务结束自动关闭、可被清除），
+     * 失败态再补发一条普通结果通知，让用户离开页面后仍能感知失败并点回页面重试；
+     * 成功 / 已最新属正向结果，直接自动关闭、不再打扰。
+     */
+    private void settleNotificationOnTerminal(int phase) {
+        if (phase == lastTerminalNotifiedPhase) {
+            return;
+        }
+        lastTerminalNotifiedPhase = phase;
+        detachForegroundNotification();
+        if (phase == OtaForGlassesStore.DIRECT_PHASE_FAILED && !silentMode) {
+            // 失败指引/错误详情由调用方在本方法之后写入 Store，故延后到主线程再取，保证文案完整。
+            mainHandler.post(this::postResultNotification);
         }
     }
 
@@ -455,13 +716,20 @@ public class OtaForGlassesService extends Service {
         store.appendLog("[ota-main] bundle remotePath=" + bundle.uploadRemotePath
                 + ", bytes=" + bundle.uploadBytes.length
                 + ", sha256=" + bundle.pkgSha256Hex);
-        cachedUploadedBundleBytes = bundle.uploadBytes.length;
+        registerUploadedBundleBytes(bundle.uploadBytes.length);
         store.updateOtaUploadProgress(0,
                 buildOtaUploadProgressText(0L, bundle.uploadBytes.length, false), false);
-        VNTwin.setOtaUploadListener((writtenBytes, totalBytes, uploadCompleted) ->
-                store.updateOtaUploadProgress(resolveUploadPercent(writtenBytes, totalBytes),
-                        buildOtaUploadProgressText(writtenBytes, totalBytes, uploadCompleted),
-                        uploadCompleted));
+        VNTwin.setOtaUploadListener((writtenBytes, totalBytes, uploadCompleted) -> {
+            int percent = resolveUploadPercent(writtenBytes, totalBytes);
+            store.updateOtaUploadProgress(percent,
+                    buildOtaUploadProgressText(writtenBytes, totalBytes, uploadCompleted),
+                    uploadCompleted);
+            long now = SystemClock.elapsedRealtime();
+            if (uploadCompleted || now - lastNotificationProgressUpdateMs >= 200L) {
+                lastNotificationProgressUpdateMs = now;
+                updateNotificationContent(buildNotificationText());
+            }
+        });
         OtaUploadResult uploadResult;
         try {
             uploadResult = uploadBundleTransaction(null, bundle);
@@ -491,7 +759,9 @@ public class OtaForGlassesService extends Service {
         /** 设备已接收本包（stage=2 且包长一致）：跳过重传，等待发起升级。 */
         ALREADY_HOLD,
         /** 设备执行推进/待重启中（stage ∈ {3,4,5,6,7,12}）：跳过重传，交执行窗巡环接管。 */
-        DEVICE_EXECUTING
+        DEVICE_EXECUTING,
+        /** 设备残留「上传半途」记录且清场未确证：不盲发重传，交界面按失败引导用户重试。 */
+        RESET_FAILED
     }
 
     /**
@@ -501,7 +771,9 @@ public class OtaForGlassesService extends Service {
      * {@code busy(0x01)}（属持久性拒绝，非瞬态），盲目重传必然失败。故上传前先核对：</p>
      * <ul>
      *   <li>{@code stage=2(SEG_UPLOADED)} 且 {@code bundleLen} 与本包一致 → 设备已接收本包，跳过重传待发起升级；</li>
-     *   <li>{@code stage ∈ {3,4,5,6,7,12}}（校验/升级/备份/待重启系）→ 设备执行推进中，跳过重传交巡环看护。</li>
+     *   <li>{@code stage ∈ {3,4,5,6,7,12}}（校验/升级/备份/待重启系）→ 设备执行推进中，跳过重传交巡环看护；</li>
+     *   <li>{@code stage=1(上传中)} 且 {@code bundleLen>0}（上传半途被中断）→ 本 SDK 不支持断点续传，
+     *       先 ABORT 清空设备侧进度簿、连续两次确认为 Idle，再走常规整包重传。</li>
      * </ul>
      *
      * <p>QUERY 未果不阻断：回落常规整包重传路径，由 {@code SEG_PREPARE} 侧兜底。但按回帧形态分类：
@@ -515,19 +787,21 @@ public class OtaForGlassesService extends Service {
         OtaQueryResult queryResult;
         try {
             queryResult = VNTwin.queryOta();
-        } catch (OtaRelayTimeoutException relayTimeout) {
-            // {0x12,0xFF}=新固件回报设备侧中继超时：指令通道可达、非旧固件，不置静默标志，按常规整包重传继续。
-            store.appendLog("[ota-main] 会话前置核对 QUERY 中继超时（新固件回报设备侧 RPC 超时，指令通道可达）："
-                    + safeMessage(relayTimeout));
-            return PreCheckOutcome.UPLOAD;
-        } catch (OtaProtocolException | OtaLinkUnavailableException silentProbe) {
-            // 主机侧无任何回帧/链路不可用：疑右耳旧固件不支持 SPP OTA，或链路已断——置静默标志，
-            // 交入口前置校验拦掉盲发的 PREPARE（免空耗与 umount 卸载残留窗口），改以可理解文案引导用户。
-            commandChannelSilentSuspected = true;
-            store.appendLog("[ota-main] 会话前置核对 QUERY 无任何回帧（非中继超时）——疑旧固件不支持 SPP OTA 或链路已断："
-                    + safeMessage(silentProbe));
-            return PreCheckOutcome.UPLOAD;
         } catch (Exception queryError) {
+            if (queryError instanceof OtaRelayTimeoutException) {
+                // {0x12,0xFF}=新固件回报设备侧中继超时：指令通道可达、非旧固件，不置静默标志，按常规整包重传继续。
+                store.appendLog("[ota-main] 会话前置核对 QUERY 中继超时（新固件回报设备侧 RPC 超时，指令通道可达）："
+                        + safeMessage(queryError));
+                return PreCheckOutcome.UPLOAD;
+            }
+            if (isOtaTransientReply(queryError)) {
+                // 主机侧无任何回帧/链路不可用：疑右耳旧固件不支持 SPP OTA，或链路已断——置静默标志，
+                // 交入口前置校验拦掉盲发的 PREPARE（免空耗与 umount 卸载残留窗口），改以可理解文案引导用户。
+                commandChannelSilentSuspected = true;
+                store.appendLog("[ota-main] 会话前置核对 QUERY 无任何回帧（非中继超时）——疑旧固件不支持 SPP OTA 或链路已断："
+                        + safeMessage(queryError));
+                return PreCheckOutcome.UPLOAD;
+            }
             store.appendLog("[ota-main] 会话前置核对 QUERY 未果，按常规整包重传流程继续："
                     + safeMessage(queryError));
             return PreCheckOutcome.UPLOAD;
@@ -541,6 +815,25 @@ public class OtaForGlassesService extends Service {
         }
         if (isDeviceExecutingOrPending(queryResult.stage)) {
             return PreCheckOutcome.DEVICE_EXECUTING;
+        }
+        if (queryResult.stage == VNTwin.OTA_STAGE_SEG_UPLOAD && queryResult.bundleLen > 0) {
+            // 设备残留「上传半途」记录（stage=1 且已有接收字节）：本 SDK 不支持断点续传，
+            // 直接整包重传会被设备按非零进度对照而拒绝回帧（FILE_ACK 恒不回，界面卡在「传输中 0%」）。
+            // 故先 ABORT 清空设备侧进度簿、连续两次确认为 Idle，再走常规整包重传（丢弃已接收的这部分）。
+            store.appendLog("[ota-main] 设备残留上传半途记录 stage=" + OtaLabels.formatOtaStage(queryResult.stage)
+                    + ", 已接收=" + queryResult.bundleLen + " 字节；本 SDK 不支持断点续传，"
+                    + "先 ABORT 清空设备侧进度簿再整包重传");
+            if (!abortAndWaitIdle()) {
+                store.appendLog("[ota-main] 上传半途记录清场未获 Idle 连续两次确认，按失败处置（不盲发重传）");
+                return PreCheckOutcome.RESET_FAILED;
+            }
+            store.appendLog("[ota-main] 上传半途记录已清空回到 Idle，继续常规整包重传");
+            // ABORT 只复位设备的 OTA 阶段/进度簿，不会关闭上次被中断的 FILE 会话；进程被划掉时
+            // ch29 从未收到 FILE CLOSE，设备侧残留的 FILE 会话会导致重传数据面永不回 FILE_ACK
+            // （界面卡在「传输中 0%」，且单纯 ABORT 或重建 ch29 都无法自愈）。故补 FILE CLOSE + 冷重启数据通道。
+            closeStaleRemoteFileSession();
+            restartOtaChanForCleanRetransmit();
+            return PreCheckOutcome.UPLOAD;
         }
         return PreCheckOutcome.UPLOAD;
     }
@@ -567,7 +860,7 @@ public class OtaForGlassesService extends Service {
      */
     private void enterTransferDoneByPrecheck(@NonNull PreparedPackage preparedPackage) {
         // 跳过重传后本次上传主包体积仍需登记，供后续主包一致性校验（isMainPackageSettled）使用。
-        cachedUploadedBundleBytes = preparedPackage.payloadFile.length();
+        registerUploadedBundleBytes(preparedPackage.payloadFile.length());
         store.updateOtaUploadProgress(100,
                 "device already received this package (stage=SEG_UPLOADED), skip re-upload.", true);
         setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_TRANSFER_DONE);
@@ -580,7 +873,7 @@ public class OtaForGlassesService extends Service {
      * 会话前置核对结论「设备执行推进/待重启中」：跳过整包重传，直接交执行窗巡环看护。
      */
     private void enterExecutingPollingByPrecheck(@NonNull PreparedPackage preparedPackage) {
-        cachedUploadedBundleBytes = preparedPackage.payloadFile.length();
+        registerUploadedBundleBytes(preparedPackage.payloadFile.length());
         store.appendLog("[ota-main] 会话前置核对：设备执行中，跳过整包重传，转执行窗巡环接管");
         setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_UPGRADING);
         store.updateStage("OTA Command", getString(R.string.ota_direct_stage_upgrading));
@@ -707,6 +1000,314 @@ public class OtaForGlassesService extends Service {
         }
     }
 
+
+
+    /**
+     * 静默准备：解析固件信息 → 下载整包 → 自动走传输流程。
+     * 全程静默：出错不弹 Toast，只写日志。
+     * 若已有升级任务在跑（directPhase != IDLE）则直接跳过，避免冲突。
+     */
+    private void handleSilentPrepare(@Nullable String fwInfoJson) {
+        if (TextUtils.isEmpty(fwInfoJson)) {
+            store.appendLog("[ota-silent] fwInfoJson empty, skip");
+            FirmwareUpdateNoticeManager.markSilentCheckConsumed(boundDeviceSn());
+            return;
+        }
+        // 已有任务在跑不重复触发
+        int currentPhase = store.getSnapshot().directPhase;
+        if (currentPhase != OtaForGlassesStore.DIRECT_PHASE_IDLE) {
+            store.appendLog("[ota-silent] already running phase=" + currentPhase + ", skip");
+            FirmwareUpdateNoticeManager.markSilentCheckConsumed(boundDeviceSn());
+            return;
+        }
+        final int silentTaskToken = silentTaskTokenSeed.incrementAndGet();
+        activeSilentTaskToken = silentTaskToken;
+        silentMode = true;
+        // 静默流程不做恢复续走：清掉该设备历史残留的未收尾记录，
+        // 避免重进 App 时被旧 pending 标记误判为「未完成升级」而弹恢复框。
+        OtaForGlassesStore.clearUpgradePending(boundDeviceSn());
+        // 本次静默对检测窗口的归宿：默认「有效」(12h)；仅「电量未上报」这类瞬时未就绪 → 短窗口重试。
+        boolean retryFastCheck = false;
+        try {
+            if (silentCancelRequested) {
+                store.appendLog("[ota-silent] cancelled before prepare, skip");
+                return;
+            }
+
+            LatestFwRspV2 rsp = new Gson().fromJson(fwInfoJson, LatestFwRspV2.class);
+            if (rsp == null || rsp.getData() == null) {
+                store.appendLog("[ota-silent] parse fw info failed, skip. json=" + fwInfoJson);
+                return;
+            }
+            LatestFwInfoV2 fwInfo = rsp.getData();
+            LatestFwInfoV2.PackageDTO directPackage = fwInfo.getDirectPackage();
+            if (directPackage == null) {
+                store.appendLog("[ota-silent] no direct package, skip");
+                return;
+            }
+
+            // 传输前电量门槛 静默模式：不达标不下载、不传输、不提示用户，记日志+埋点后跳过，等下次触发再检查。
+            int phoneBattery = getPhoneBatteryPercent();
+            if (phoneBattery < 0) {
+                store.appendLog("[ota-silent] phone battery unknown, skip");
+                retryFastCheck = true;
+                return;
+            }
+            if (phoneBattery < MIN_PHONE_BATTERY_FOR_OTA) {
+                store.appendLog("[ota-silent] phone battery low: " + phoneBattery + "%, skip");
+                return;
+            }
+            int glassesBattery = deviceManager.getBattery();
+            if (glassesBattery < 0) {
+                store.appendLog("[ota-silent] glasses battery unknown, skip");
+                retryFastCheck = true;
+                return;
+            }
+            if (glassesBattery < MIN_GLASSES_BATTERY_FOR_OTA) {
+                store.appendLog("[ota-silent] glasses battery low: " + glassesBattery + "%, skip");
+                return;
+            }
+
+            // 记录固件版本供上报
+            VNDeviceInfo deviceInfo = deviceManager.getDeviceInfo();
+            otaFwFrom = deviceInfo == null || deviceInfo.getFwVer() == null ? "" : deviceInfo.getFwVer();
+            otaFwTo = fwInfo.getVerName() == null ? "" : fwInfo.getVerName();
+
+            store.appendLog("[ota-silent] start silent download, fwId=" + fwInfo.getId()
+                    + ", type=" + directPackage.getType());
+
+            // 下载阶段：更新 Store 状态，用户进入界面时能看到下载进度
+            store.setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_DOWNLOADING);
+            store.updateOtaUploadProgress(0, getString(R.string.ota_direct_progress_downloading_with_percent, 0), false);
+
+            // 同步等待下载完成（sessionExecutor 单线程，阻塞不影响其他业务）
+            File otaDir = getExternalFilesDir("VenusOTATemp");
+            if (otaDir == null) {
+                store.appendLog("[ota-silent] external files dir null, skip");
+                return;
+            }
+            final CountDownLatch downloadLatch = new CountDownLatch(1);
+            final File[] downloadedFile = new File[1];
+            final Exception[] downloadError = new Exception[1];
+
+            // TODO backend service: downloadFirmware
+            // silentDownloadCall = downloadCall;
+
+            // 同步等待下载完成（sessionExecutor 单线程，阻塞不影响其他业务）
+            // 5 分钟超时：回调一直不来时按下载失败处理，避免线程永久阻塞占用单线程池
+            boolean downloaded = downloadLatch.await(300, TimeUnit.SECONDS);
+            if (!downloaded) {
+                downloadError[0] = new Exception("download timeout after 300s");
+            }
+            if (downloadError[0] != null || downloadedFile[0] == null) {
+                store.appendLog("[ota-silent] download failed: "
+                        + (downloadError[0] == null ? "null file" : downloadError[0].getMessage()));
+                return;
+            }
+            store.appendLog("[ota-silent] download success: " + downloadedFile[0].getAbsolutePath());
+            if (silentCancelRequested) {
+                store.appendLog("[ota-silent] cancelled after download, skip transfer");
+                return;
+            }
+
+            // 下载完成，自动走传输流程（复用现有传输逻辑，静默路径跳过 boot2 前置校验）
+            handleTransferExternalPackage(downloadedFile[0].getAbsolutePath());
+        } catch (Throwable t) {
+            // 静默模式：任何异常都只记日志，不提示用户；但仍上报埋点
+            store.appendLog("[ota-silent] silent prepare error: " + safeMessage(t));
+        } finally {
+            // 静默模式分两种结局：
+            //  · 传输完成（TRANSFER_DONE / ALREADY_LATEST）：包已就绪，做检查点②（比较 B）核对，
+            //    通过则置「静默就绪」+ 红点，且不登记未收尾记录（静默完成不弹「继续升级」框，需求 2.6）；
+            //  · 失败/中断/下载中：复位静默瞬态、清掉旧记录，不弹恢复框，等下次版本检测（12h 节奏）重走。
+            int finalPhase = store.getSnapshot().directPhase;
+            boolean silentCompleted = finalPhase == OtaForGlassesStore.DIRECT_PHASE_TRANSFER_DONE
+                    || finalPhase == OtaForGlassesStore.DIRECT_PHASE_ALREADY_LATEST;
+            boolean silentReadyMarked = false;
+            if (silentMode && !silentCancelRequested && silentCompleted) {
+                silentReadyMarked = verifyAndMarkSilentReady();
+            } else if (silentMode && !silentCancelRequested) {
+                store.appendLog("[ota-silent] silent prepare not completed, reset to IDLE");
+                store.resetSilentPrepare();
+                OtaForGlassesStore.clearSilentReady(boundDeviceSn());
+                // 静默未完成：一并清除未收尾记录，中断后不弹恢复提示
+                OtaForGlassesStore.clearUpgradePending(boundDeviceSn());
+                // 失败/中断态清空本次记录的固件版本，避免污染下次手动升级的埋点版本号
+                otaFwFrom = "";
+                otaFwTo = "";
+                // 未实际完成下载/传输：释放占用（信道/唤醒锁）并撤掉前台通知，不在后台残留
+                releaseOtaChan();
+                releaseOtaWakeLock();
+                detachForegroundNotification();
+            }
+            clearSilentDownloadCall(null, silentTaskToken);
+            if (activeSilentTaskToken == silentTaskToken) {
+                activeSilentTaskToken = 0;
+            }
+            silentMode = false;
+            // 回执检测侧：决定 lastCheck 按 12h 计还是短窗口重试。
+            // 静默已完成待升级 → 置为过期，令下次进入 App 即复查并弹窗提示（不必等 12h）；
+            // 仅「电量未上报」这类瞬时未就绪走短窗口重试；其余（含进入下载态、电量不足、无包、目录异常等）按 12h 计。
+            String reportSn = boundDeviceSn();
+            if (silentReadyMarked) {
+                FirmwareUpdateNoticeManager.markSilentCheckReadyForPrompt(reportSn);
+            } else if (retryFastCheck) {
+                FirmwareUpdateNoticeManager.markSilentCheckRetryFast(reportSn);
+            } else {
+                FirmwareUpdateNoticeManager.markSilentCheckConsumed(reportSn);
+            }
+        }
+    }
+
+    /**
+     * 检查点②（提示前）：静默传输完成后核对「云端最新 == 已暂存版本」（比较 B，见设计 §4.7）。
+     *
+     * <p>通过 → 置「静默就绪」+ 红点：静默已把云端最新包传到设备，用户随后点「升级」可跳过前两步
+     * （比较 A「设备需升级」由此蕴含成立）。不通过（云端已更新 / 已无直连包 / 无有效响应）→
+     * 不提示用户，复位静默瞬态、清除就绪标记，交下次版本检测周期（12h）重新静默，<b>不做立即重试</b>。</p>
+     *
+     * @return 是否已置「静默就绪」（true 时检测侧会把 lastCheck 置为过期，令下次进入 App 即弹窗提示）
+     */
+    private boolean verifyAndMarkSilentReady() {
+        String sn = boundDeviceSn();
+        CloudLatestFw cloud = fetchCloudLatestDirectFw();
+        boolean stillLatest = cloud != null && cloud.hasDirectPackage
+                && !TextUtils.isEmpty(otaFwTo) && otaFwTo.equals(cloud.verName);
+        if (stillLatest) {
+            // 一并落盘已暂存的原始升级包路径：进程重启后内存态包路径会丢，届时据此重新发起升级。
+            String stagedPath = store.getSnapshot().inputPackagePath;
+            OtaForGlassesStore.markSilentReady(sn, otaFwTo, stagedPath == null ? "" : stagedPath);
+            // 红点：静默路径置红点必然满足比较 A（已暂存版本一定比已烧录新），故此处直接置位。
+            FirmwareUpdateNoticeManager.updateCurrentDeviceHasNewVersion(true);
+            store.appendLog("[ota-silent] 静默完成：云端版本 " + cloud.verName
+                    + " 与已暂存一致，置「静默就绪」与红点，sn=" + sn);
+        } else {
+            String reason = cloud == null ? "云端核对无有效响应"
+                    : (!cloud.hasDirectPackage ? "云端已无直连升级包" : "云端已更新为 " + cloud.verName);
+            store.appendLog("[ota-silent] 静默完成但比较 B 未通过（" + reason + "，已暂存=" + otaFwTo
+                    + "）：不置红点/就绪，复位静默瞬态待下次周期重新静默");
+            store.resetSilentPrepare();
+            OtaForGlassesStore.clearSilentReady(sn);
+            OtaForGlassesStore.clearUpgradePending(sn);
+            otaFwFrom = "";
+            otaFwTo = "";
+        }
+        // 静默任务已收尾：释放 OTA 信道与唤醒锁、撤掉前台通知，避免后台残留（尤其信道会阻塞音频业务）。
+        releaseOtaChan();
+        releaseOtaWakeLock();
+        detachForegroundNotification();
+        return stillLatest;
+    }
+
+    /**
+     * 停止并清除当前静默任务（用户手动「检测并升级」时调用）。
+     *
+     * <p>纪律：一律「清除重来、不做续传」——打断在途静默任务，复位静默写入的瞬态状态，
+     * 清除未收尾记录与「静默就绪」标记，撤掉前台通知，交手动流程从下载起重走。</p>
+     *
+     * <p>本方法经 {@code silentCancelExecutor} 独立线程执行，避免被 {@code sessionExecutor}
+     * 中的在途静默任务堵住。打断在途任务所需的「置 {@link #silentCancelRequested}、cancel future、
+     * cancel 下载 Call」均已由 {@code onStartCommand} 在投递前同步完成，此处不再重复。</p>
+     */
+    private void handleSilentCancel() {
+        int phase = store.getSnapshot().directPhase;
+        boolean shouldAbortDeviceSession = phase == OtaForGlassesStore.DIRECT_PHASE_PREPARING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_TRANSFER_DONE;
+        if (shouldAbortDeviceSession || VNTwin.isOtaChanRunning()) {
+            store.appendLog("[ota-silent] 尝试清除设备侧静默记录");
+            boolean cleared = abortAndWaitIdle();
+            store.appendLog("[ota-silent] 设备侧静默记录清除" + (cleared ? "成功" : "未确认"));
+        }
+        silentTaskFuture = null;
+        silentDownloadCall = null;
+        activeSilentTaskToken = 0;
+        silentMode = false;
+
+        String sn = boundDeviceSn();
+        store.appendLog("[ota-silent] 清除静默任务：复位状态、清未收尾记录与静默就绪标记，sn=" + sn);
+        // 复位静默写入的下载/传输瞬态字段，避免残留进度或失败指引。
+        store.resetSilentPrepare();
+        // 清除重来：手动流程必须从下载起走，不复用静默阶段已准备出的本地升级包。
+        store.clearPreparedPackage("[ota-silent] manual takeover cleared prepared package");
+        // 清除重来：清未收尾记录与「静默就绪」标记，手动流程从下载起完整重走。
+        OtaForGlassesStore.clearUpgradePending(sn);
+        OtaForGlassesStore.clearSilentReady(sn);
+        releaseOtaChan();
+        releaseOtaWakeLock();
+        // 撤掉静默遗留的前台通知，不在通知栏残留进度。
+        detachForegroundNotification();
+        // 注：silentCanceling 已由上方 resetSilentPrepare() 一并复位并广播，无需重复置位。
+    }
+
+    private boolean hasInFlightSilentTask() {
+        Future<?> cancelTask = silentCancelFuture;
+        if (cancelTask != null && !cancelTask.isDone()) {
+            return true;
+        }
+        Future<?> task = silentTaskFuture;
+        if (task != null && !task.isDone()) {
+            return true;
+        }
+        Call downloadCall = silentDownloadCall;
+        if (downloadCall != null && !downloadCall.isCanceled()) {
+            return true;
+        }
+        int phase = store.getSnapshot().directPhase;
+        return silentMode && (phase == OtaForGlassesStore.DIRECT_PHASE_DOWNLOADING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_PREPARING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING);
+    }
+
+    private boolean isSilentTaskTokenActive(int taskToken) {
+        return !silentCancelRequested && isSilentTaskTokenCurrent(taskToken);
+    }
+
+    private boolean isSilentTaskTokenCurrent(int taskToken) {
+        return activeSilentTaskToken == taskToken;
+    }
+
+    private void cancelSilentDownloadCall() {
+        Call downloadCall = silentDownloadCall;
+        if (downloadCall == null || downloadCall.isCanceled()) {
+            return;
+        }
+        try {
+            downloadCall.cancel();
+            store.appendLog("[ota-silent] cancel underlying download call");
+        } catch (Throwable throwable) {
+            store.appendLog("[ota-silent] cancel download call failed: " + safeMessage(throwable));
+        }
+    }
+
+    private void clearSilentDownloadCall(@Nullable Call expectedCall, int taskToken) {
+        if (!isSilentTaskTokenCurrent(taskToken)) {
+            return;
+        }
+        if (expectedCall == null || silentDownloadCall == expectedCall) {
+            silentDownloadCall = null;
+        }
+    }
+
+    /** 读取手机当前电量百分比，读取失败返回 -1 */
+    private int getPhoneBatteryPercent() {
+        try {
+            Intent status = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (status == null) {
+                return -1;
+            }
+            int level = status.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+            int scale = status.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+            if (level < 0 || scale <= 0) {
+                return -1;
+            }
+            return (int) (level * 100f / scale);
+        } catch (Throwable t) {
+            store.appendLog("[ota-silent] read phone battery failed: " + t.getMessage());
+            return -1;
+        }
+    }
+
     // ===================== 直连升级（正式业务） =====================
     //
     // 全流程自动决策：链路自行建立、不停机等待人工应答，阶段通过 Store.directPhase 回传正式页。
@@ -718,13 +1319,26 @@ public class OtaForGlassesService extends Service {
      * boot2 刷写的 {@code SEG_PREPARE} 必恒回 {@code busy(0x01)}，先跑前置校验会卡在「boot2 刷写未完成」。</p>
      */
     private void handleTransferExternalPackage(@Nullable String packagePath) {
-        // 入口先进入「设备准备」：boot2 前置检查/boot2 刷写、boot2 刷写后复位重连等待都发生在主包传输之前，
-        // 此期间不具百分比语义，界面呈现「准备中」而非与实际不符的「传输中…0%」。
-        setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_PREPARING);
+        // 入口即登记未收尾会话：本流程从此刻起可能改动设备侧升级记录，
+        // 一旦进程被杀，下次启动可凭此记录重新探测设备侧状态并续走。
+        // 静默流程例外：静默传输被任何场景中断后不弹恢复提示，不登记 pending，
+        // 等下次版本检测重新走下载+传输流程；手动流程仍正常登记以便恢复续走。
+        if (!silentMode) {
+            markUpgradePending(packagePath);
+        }
+        // 传输阶段后台执行：灭屏后持 WakeLock 保证蓝牙传输不中断。
+        acquireOtaWakeLock();
         store.setOtaFailureGuide("");
         // 会话起点：清掉上次升级可能残留的右耳数据区告警（与 clearFailureGuide 同处复位，保证本次从干净态开始）。
         resetRapFsDebrisSession();
-        store.updateStage("OTA Main", getString(R.string.ota_direct_stage_preparing));
+        if (!silentMode) {
+            // 入口先进入「设备准备」：boot2 前置检查/boot2 刷写、boot2 刷写后复位重连等待都发生在主包传输之前，
+            // 此期间不具百分比语义，界面呈现「准备中」而非与实际不符的「传输中…0%」。
+            // 静默流程完全不涉及 boot2（不读、不判、不刷、不做 PREPARE），故不进入「设备准备」态，
+            // 直接沿用 handleSilentPrepare 写入的「下载中」态，直至真正开始上传再置 TRANSFERRING。
+            setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_PREPARING);
+            store.updateStage("OTA Main", getString(R.string.ota_direct_stage_preparing));
+        }
         boolean skipped;
         try {
             ensureDirectUpgradeLink();
@@ -733,15 +1347,39 @@ public class OtaForGlassesService extends Service {
             // （stage ∉ {Idle(0), 上传中(1), 待收尾(8)}），boot2 刷写的 SEG_PREPARE 必恒回 busy(0x01)
             // （持久性拒绝）——先跑前置校验会卡在「boot2 刷写未完成」，用户重试必然原样复现。
             PreCheckOutcome preCheckOutcome = preCheckDeviceState(preparedPackage);
-            if (preCheckOutcome == PreCheckOutcome.ALREADY_HOLD) {
+            // 本地调试入口（localMode）：版本策略「全部放行」——不做「设备已持有同包」的短路，
+            // 一律继续走常规整包上传；设备侧若确已持有同包，SEG_PREPARE 会回 busy 并在 QUERY 分流处兜底。
+            if (preCheckOutcome == PreCheckOutcome.ALREADY_HOLD && !localMode) {
+                // 检查点①命中：设备已持有本整包，跳过传输，直接进检查点②（静默完成 / 手动待发起升级）。
                 enterTransferDoneByPrecheck(preparedPackage);
                 return;
             }
             if (preCheckOutcome == PreCheckOutcome.DEVICE_EXECUTING) {
+                if (silentMode) {
+                    // 静默不碰业务逻辑：设备正在执行推进/待重启时不得接管轮询，放弃本轮静默，留下次周期/手动流程处置。
+                    store.appendLog("[ota-silent] 设备执行推进/待重启中，静默不接管、放弃本轮");
+                    return;
+                }
                 enterExecutingPollingByPrecheck(preparedPackage);
                 return;
             }
-            if (!ensureBoot2ReadyBeforeUpload()) {
+            if (preCheckOutcome == PreCheckOutcome.RESET_FAILED) {
+                if (silentMode) {
+                    // 静默不提示用户：残留「上传半途」记录清场未确证时放弃本轮，留下次周期重走。
+                    store.appendLog("[ota-silent] 设备残留上传记录清场未确证，静默放弃本轮");
+                    return;
+                }
+                // 设备残留「上传半途」记录且清场未确证：不盲发整包重传（必被设备拒回帧而卡死），
+                // 按失败提示用户重试（清场未确证时不得谎报「已重置」，降级为保守提示）。
+                String resetFailedGuide = getString(R.string.ota_direct_session_clear_failed);
+                setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_FAILED);
+                store.setOtaFailureGuide(resetFailedGuide);
+                store.setError(resetFailedGuide);
+                updateNotificationContent(getString(R.string.ota_notif_failed));
+                return;
+            }
+            // 静默流程完全不涉及 boot2：跳过 boot2 前置校验（正式升级时若判定需刷 boot2，按原逻辑重传整包兜底）。
+            if (!silentMode && !ensureBoot2ReadyBeforeUpload()) {
                 return;
             }
             // 设备准备已确证完成，此刻才正式进入主包传输：置 TRANSFERRING，进度自 0 起算。
@@ -825,9 +1463,113 @@ public class OtaForGlassesService extends Service {
     }
 
     /**
+     * boot2 成功后，主包会话必须按新轮次重启：丢弃旧 prepared/uploaded 快照，仅保留原始包来源重新 prepare。
+     *
+     * <p>设备回 {@code 0x09 BOOT2_REQUIRED} 时已清掉设备侧主包记录。此后若继续复用旧 prepared package 或
+     * 直接重发 START，就会落入「Package not prepared yet」或设备回 {@code 0x03 ALL_SKIP} 的假收敛。
+     * 因此一律按「新的整包升级轮次」重启：保留原始包路径、清空旧主包运行态、重新 prepare 并整包重传。</p>
+     *
+     * @param preservedSilentReadyPath 进入升级前读取到的静默就绪包路径。调用方会在进入升级时清除 silent-ready 标记，
+     *                                 故需提前缓存，供 boot2 后重启主包流程兜底使用。
+     * @return true 表示整包已重传完成，可继续发 START；false 表示已在内部完成失败/分流处置，调用方直接返回。
+     */
+    private boolean restartMainUpgradeAfterBoot2(@Nullable String preservedSilentReadyPath) throws Exception {
+        String restartPackagePath = resolveBoot2RestartPackagePath(preservedSilentReadyPath);
+        if (TextUtils.isEmpty(restartPackagePath)) {
+            String missingGuide = getString(R.string.ota_direct_resume_package_missing);
+            store.appendLog("[ota-cmd] boot2 后主包来源缺失，无法重建整包流程：" + missingGuide);
+            setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_FAILED);
+            store.setOtaFailureGuide(missingGuide);
+            store.setError(missingGuide);
+            updateNotificationContent(getString(R.string.ota_notif_failed));
+            return false;
+        }
+
+        // 设备已因 0x09 清掉主包记录：当前 prepared/uploaded 快照全部作废，但未收尾记录要改指向可重建的原始包。
+        markUpgradePending(restartPackagePath);
+        resetMainPackageStateForBoot2Restart();
+
+        ensureDirectUpgradeLink();
+        PreparedPackage preparedPackage = resolveDirectPackage(restartPackagePath);
+        setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING);
+        store.updateStage("OTA Main", getString(R.string.ota_direct_stage_transferring));
+        store.appendLog("[ota-cmd] boot2 刷写完成，丢弃旧主包会话并按新轮次重传整包 path=" + restartPackagePath);
+        try {
+            if (uploadPreparedPackage(preparedPackage)) {
+                // boot2 刷写刚清过记录，此处仍回 SKIP 属异常（记录未清干净），仅告警，继续 START 交后续判定兜底。
+                store.appendLog("[ota-main][warn] boot2 后新轮次重传仍被 SKIP（记录疑似未清），继续 START 待设备判定");
+            }
+            return true;
+        } catch (OtaPrepareBusyException prepareBusy) {
+            store.appendLog(safeMessage(prepareBusy) + "，boot2 后重传转 QUERY 分流");
+            if (!routeAfterPrepareBusy(preparedPackage)) {
+                setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_FAILED);
+                store.setOtaFailureGuide(getString(R.string.ota_direct_prepare_busy_guide));
+                store.setError(getString(R.string.ota_direct_prepare_busy_guide));
+                updateNotificationContent(getString(R.string.ota_notif_failed));
+            }
+            return false;
+        }
+    }
+
+    /** 解析 boot2 后重启主包流程要使用的原始包路径。 */
+    @NonNull
+    private String resolveBoot2RestartPackagePath(@Nullable String preservedSilentReadyPath) {
+        String sn = boundDeviceSn();
+        OtaForGlassesStore.Snapshot snapshot = store.getSnapshot();
+        String path = snapshot.inputPackagePath;
+        if (path == null || path.trim().isEmpty()) {
+            path = OtaForGlassesStore.getPendingPackagePath(sn);
+        }
+        if ((path == null || path.trim().isEmpty()) && preservedSilentReadyPath != null) {
+            path = preservedSilentReadyPath;
+        }
+        if (path == null || path.trim().isEmpty()) {
+            path = OtaForGlassesStore.getSilentReadyPackagePath(sn);
+        }
+        if (path == null || path.trim().isEmpty()) {
+            store.appendLog("[ota-pkg] boot2 后无可用原始包路径（input/pending/silent-ready 均为空）");
+            return "";
+        }
+        store.appendLog("[ota-pkg] boot2 后重启主包流程使用原始包路径 " + path);
+        return path;
+    }
+
+    /** boot2 后主包必须按新轮次重启：清空旧 prepared/uploaded 快照，避免误复用。 */
+    private void resetMainPackageStateForBoot2Restart() {
+        store.clearPreparedPackage("[ota-main] boot2 required: discard current prepared package and rebuild from source");
+        cachedUploadedBundleBytes = -1L;
+        OtaForGlassesStore.markPendingBundleBytes(boundDeviceSn(), 0L);
+        store.updateOtaUploadProgress(0, getString(R.string.ota_direct_progress_wait_download), false);
+    }
+
+    /**
      * 正式业务「升级」：START →（0x09 自动 boot2 前置刷写后重试一次）→ 后台执行窗轮询。
      */
     private void handleStartDirect() {
+        markUpgradePending(null);
+        // 直接发 START 不经过传输/前置核对，内存态主包体积不会重新赋值；跨进程（如静默就绪后重启再点升级）
+        // 时须自持久化记录恢复，否则收尾窗主包一致性校验无据，界面会卡在 100%。
+        restoreUploadedBundleBytesIfNeeded();
+        // 本次会话来源只定性一次（会话建立时）：按「是否从静默就绪包起步」写入，供所有页面实例
+        // 派生展示形态。必须取 clearSilentReady 之前的实况；重试路径（会话已定性）不覆盖，
+        // 否则静默就绪起步的会话会在失败重试后回落成显示阶段条。
+        // 本地调试入口（localMode）例外：不经云端、不消费「静默就绪」包，会话来源固定为完整流程，
+        // 且不清红点、不清静默就绪标记——避免调试行为污染正常业务状态。
+        String preservedSilentReadyPackagePath = OtaForGlassesStore.getSilentReadyPackagePath(boundDeviceSn());
+        if (localMode) {
+            store.setSessionOrigin(OtaForGlassesStore.SESSION_ORIGIN_FULL);
+            store.appendLog("[ota-main] 本地调试入口：跳过云端状态改写（红点/静默就绪/会话来源）");
+        } else {
+            if (OtaForGlassesStore.isSilentReady(boundDeviceSn())) {
+                store.setSessionOrigin(OtaForGlassesStore.SESSION_ORIGIN_STAGED);
+            } else if (store.getSnapshot().sessionOrigin == OtaForGlassesStore.SESSION_ORIGIN_NONE) {
+                store.setSessionOrigin(OtaForGlassesStore.SESSION_ORIGIN_FULL);
+            }
+            // 用户已进入升级：清除红点（设计 §4.6 C2）与「静默就绪」标记（就绪包已被本次升级消费）。
+            FirmwareUpdateNoticeManager.updateCurrentDeviceHasNewVersion(false);
+            OtaForGlassesStore.clearSilentReady(boundDeviceSn());
+        }
         setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_UPGRADING);
         store.updateStage("OTA Command", getString(R.string.ota_direct_stage_upgrading));
         // 执行阶段进度语义与传输阶段不同（执行量自 0 起算）：必须显式复位，
@@ -851,16 +1593,9 @@ public class OtaForGlassesService extends Service {
                     updateNotificationContent(getString(R.string.ota_notif_failed));
                     return;
                 }
-                // boot2 刷写会清掉设备侧主包记录（boot2 刷写后须完整重传整包），必须重新上传后再 START，
-                // 否则设备手里仍是 boot2 记录，START 会以 0x03 ALL_SKIP 误报「已是最新」。
-                ensureDirectUpgradeLink();
-                setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING);
-                store.updateStage("OTA Main", getString(R.string.ota_direct_stage_transferring));
-                store.appendLog("[ota-cmd] boot2 刷写完成，设备已清空记录——重传主包后再 START");
-                if (uploadPreparedPackage(requirePreparedPackage())) {
-                    // boot2 刷写刚清过记录，此处仍回 SKIP 属异常（记录未清干净），仅告警，继续按原流程 START
-                    // 交给后续 0x03/0x01 判定兜底。
-                    store.appendLog("[ota-main][warn] boot2 刷写后重传仍被 SKIP（记录疑似未清），继续 START 待设备判定");
+                // boot2 刷写会清掉设备侧主包记录。此后旧主包会话一律作废，必须从原始包来源重新 prepare+整包重传。
+                if (!restartMainUpgradeAfterBoot2(preservedSilentReadyPackagePath)) {
+                    return;
                 }
                 setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_UPGRADING);
                 store.updateStage("OTA Command", getString(R.string.ota_direct_stage_upgrading));
@@ -873,7 +1608,10 @@ public class OtaForGlassesService extends Service {
                 startDirectUpgradePolling();
                 return;
             }
-            if (status == 0x01 && convergeAfterStartRefusal()) {
+            // 0x01 被拒与「无有效回帧(-1)」都属「START 结果未知/未受理」：设备可能已过 START 正在推进
+            // （切链/重启使回帧丢失是最常见来源），故一律先 QUERY 核对设备实际状态再分流，
+            // 不把 -1 直接当失败（startDirectUpgradeOnce 的「超时≠失败」口径在此兑现）。
+            if ((status == 0x01 || status < 0) && convergeAfterStartRefusal(status)) {
                 return;
             }
             if (status == 0x0D) {
@@ -911,11 +1649,12 @@ public class OtaForGlassesService extends Service {
     private int startDirectUpgradeOnce() {
         try {
             return VNTwin.startOtaUpgrade();
-        } catch (OtaRelayTimeoutException | OtaProtocolException | OtaLinkUnavailableException noReply) {
-            store.appendLog("[ota-cmd] START 无有效回帧（超时≠失败）：" + safeMessage(noReply));
-            return -1;
-        } catch (Exception other) {
-            store.appendLog("[ota-cmd] START 异常：" + safeMessage(other));
+        } catch (Exception startError) {
+            if (isOtaTransientReply(startError)) {
+                store.appendLog("[ota-cmd] START 无有效回帧（超时≠失败）：" + safeMessage(startError));
+            } else {
+                store.appendLog("[ota-cmd] START 异常：" + safeMessage(startError));
+            }
             return -1;
         }
     }
@@ -940,19 +1679,29 @@ public class OtaForGlassesService extends Service {
     }
 
     /**
-     * START 被拒 {@code 0x01} 后的正式页自动收尾（对用户零操作）。
+     * START 未被受理（被拒 {@code 0x01} 或无有效回帧 {@code -1}）后的正式页自动收尾（对用户零操作）。
      *
      * <p>{@code 0x01} 是 START 专属码表的 {@code STATE_ERR}（状态校验拒绝），BUSY 才是 {@code 0x02}；
-     * 它非瞬态，反复重试 START 必被拒。纪律：禁反复重试 START、禁发 REBOOT（可受理的 stage 恒为 {5,6,8,12}）。
+     * 它非瞬态，反复重试 START 必被拒。{@code -1} 是本机码：中继超时/链路不可用/设备切链导致没读到回帧，
+     * 「超时≠失败」，同样不能直接判失败。两者的共同点是<b>START 结果未知</b>，只能靠 QUERY 读设备实际状态分流。
+     * 纪律：禁反复重试 START、禁发 REBOOT（可受理的 stage 恒为 {5,6,8,12}）。
      * 隔 {@link #START_REFUSAL_QUERY_DELAY_MS} 后 QUERY 核对，按 stage 分流：
      * stage=10 交 {@link #triageStage10} 按错误码分类收尾（含 0xDEAD0001 需人工处理 / 清空设备侧记录族自动 ABORT + 连续两次确认为 Idle）；
-     * stage=2（记录已就绪）重探一次 START；stage=12 转 REBOOT 收尾；其余交回通用失败分支。</p>
+     * stage=2（记录已就绪）重探一次 START；stage=12 转 REBOOT 收尾；
+     * 执行系 stage（3/4/5/6/7/8：设备已在校验/升级/备份或停在待重启/收尾态）接管执行窗看护，<b>不判失败</b>；
+     * 其余交回通用失败分支。</p>
      *
+     * @param startStatus START 的返回（{@code 0x01} 被拒 / 负数为无有效回帧），仅用于日志区分来源
      * @return true 表示已按自动收尾流程处置（调用方不必再置 FAILED）
      */
-    private boolean convergeAfterStartRefusal() {
-        store.appendLog("[ota-cmd] START 被拒 0x01（STATE_ERR 状态校验拒绝），隔 "
-                + (START_REFUSAL_QUERY_DELAY_MS / 1000) + "s QUERY 核对收尾（禁重试 START / 禁 REBOOT）");
+    private boolean convergeAfterStartRefusal(int startStatus) {
+        if (startStatus < 0) {
+            store.appendLog("[ota-cmd] START 无有效回帧（超时≠失败，按结果未知处置），隔 "
+                    + (START_REFUSAL_QUERY_DELAY_MS / 1000) + "s QUERY 核对设备实际状态（禁重试 START / 禁 REBOOT）");
+        } else {
+            store.appendLog("[ota-cmd] START 被拒 0x01（STATE_ERR 状态校验拒绝），隔 "
+                    + (START_REFUSAL_QUERY_DELAY_MS / 1000) + "s QUERY 核对收尾（禁重试 START / 禁 REBOOT）");
+        }
         try {
             Thread.sleep(START_REFUSAL_QUERY_DELAY_MS);
         } catch (InterruptedException interrupted) {
@@ -1003,6 +1752,16 @@ public class OtaForGlassesService extends Service {
                 }
                 return true;
             }
+            // 执行系阶段（设备已过 START，正在校验/升级/备份，或已停在待重启/收尾态）：设备侧有真实推进，
+            // 只是 START 回帧丢了（-1）或被状态校验拒（0x01）。此处若交回通用失败分支，就会出现
+            // 「设备照常烧录完、App 侧没有巡环看护、界面一直显示失败」的假失败（stage=12 已在上面单独转 REBOOT）。
+            // 处置：复用执行窗巡环接管看护——不判失败、不干等、不 ABORT；到 {5,6,8,12} 由执行窗自动 REBOOT 收尾。
+            if (isDeviceExecutingOrPending(stage) || stage == VNTwin.OTA_STAGE_COMPLETE_PENDING) {
+                store.appendLog("[ota-cmd] 核对 stage=" + OtaLabels.formatOtaStage(stage)
+                        + " 属执行系（设备已在推进升级），接管执行窗看护（不判失败）");
+                startDirectUpgradePolling(START_TAKEOVER_WINDOW_MS);
+                return true;
+            }
             if (stage == VNTwin.OTA_STAGE_IDLE
                     && queryResult.bundleLen == 0L && queryResult.execBytesTotal == 0L) {
                 // 核对为 Idle 且包长/执行量皆空：设备无包可升，等同「已持有相同整包 / 无需升级」。
@@ -1042,22 +1801,31 @@ public class OtaForGlassesService extends Service {
     }
 
     /**
-     * 正式业务的执行窗轮询：到达可受理阶段后自动 REBOOT 收尾并重连复核，完成后交回正式页。
-     * <p>可通过 {@link #requestStopStagePolling()} 中断。</p>
+     * 执行窗自动轮询：START 成功后异步起后台核对。
      */
     private void startDirectUpgradePolling() {
+        startDirectUpgradePolling(EXEC_WINDOW_MS);
+    }
+
+    /**
+     * 执行窗自动轮询（可指定预算）。
+     *
+     * @param idleWindowMs 巡环总时长上限；START 直接成功走 {@link #EXEC_WINDOW_MS}，
+     *                     而「START 结果未知/被拒后接管」走 {@link #START_TAKEOVER_WINDOW_MS}（设备已在推进，无需等满）
+     */
+    private void startDirectUpgradePolling(long idleWindowMs) {
         if (stagePollingActive) {
             store.appendLog("[ota-main] 执行窗轮询已在运行，忽略重复启动");
             return;
         }
         stagePollingActive = true;
         store.setStagePolling(true);
-        store.appendLog("[ota-main] 正式执行窗轮询启动（" + (EXEC_WINDOW_MS / 1000) + "s 预算）");
+        store.appendLog("[ota-main] 正式执行窗轮询启动（" + (idleWindowMs / 1000) + "s 预算）");
         stagePollerExecutor.submit(() -> {
             try {
                 OtaQueryResult result = pollOtaStage(
                         "exec-direct", false,
-                        STAGE_POLL_INTERVAL_MS, EXEC_WINDOW_MS,
+                        STAGE_POLL_INTERVAL_MS, idleWindowMs,
                         stageSet(VNTwin.OTA_STAGE_SEG_UPLOAD, VNTwin.OTA_STAGE_SEG_UPLOADED,
                                 VNTwin.OTA_STAGE_SEG_VERIFYING, VNTwin.OTA_STAGE_SEG_UPGRADING,
                                 VNTwin.OTA_STAGE_SEG_BACKING_UP, VNTwin.OTA_STAGE_ABORT_NEED_RETRY),
@@ -1067,7 +1835,7 @@ public class OtaForGlassesService extends Service {
                         stageSet(VNTwin.OTA_STAGE_ABORT),
                         QUERY_NO_VALID_REPLY_GIVE_UP);
                 if (result == null) {
-                    store.appendLog("[ota-main] 正式执行窗轮询结束（被停止 / D13 提前结束 / 服务退出）");
+                    store.appendLog("[ota-main] 正式执行窗轮询结束（窗口耗尽 / 被停止 / D13 提前结束 / 服务退出）");
                     setDirectPhase(OtaForGlassesStore.DIRECT_PHASE_FAILED);
                     store.setError(getString(R.string.ota_direct_upgrade_poll_interrupted));
                     updateNotificationContent(getString(R.string.ota_notif_failed));
@@ -1154,15 +1922,18 @@ public class OtaForGlassesService extends Service {
         int noValidReplyStreak = 0;
         int rebootRetries = 0;
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (destroyed || serviceStopping || stagePollCancelRequested) {
-                store.appendLog("[ota-main] 收尾窗被中止（停止请求 / 服务退出）");
+            if (destroyed || serviceStopping) {
+                store.appendLog("[ota-main] 收尾窗被中止（服务退出）");
                 return false;
             }
             SystemClock.sleep(STAGE_POLL_INTERVAL_MS);
             OtaQueryResult queryResult;
             try {
                 queryResult = VNTwin.queryOta(POLL_QUERY_TIMEOUT_MS);
-            } catch (OtaRelayTimeoutException | OtaProtocolException | OtaLinkUnavailableException transientError) {
+            } catch (IOException transientError) {
+                if (!isOtaTransientReply(transientError)) {
+                    throw transientError;
+                }
                 noValidReplyStreak++;
                 store.appendLog("[ota-main] 收尾窗本轮无有效回帧（" + noValidReplyStreak
                         + "/" + QUERY_NO_VALID_REPLY_GIVE_UP + "）：" + safeMessage(transientError));
@@ -1170,7 +1941,7 @@ public class OtaForGlassesService extends Service {
                     // 刚进入静默期：设备正在写入升级数据，给出正向等待文案（非卡死）。
                     store.updateStage("OTA Main", getString(R.string.ota_direct_stage_writing));
                 }
-                if (transientError instanceof OtaLinkUnavailableException) {
+                if (isOtaLinkUnavailable(transientError)) {
                     // 设备仍在安全模式/复位窗内，重连后继续，不判失败。
                     try {
                         ensureCloseOutLink(true);
@@ -1269,6 +2040,18 @@ public class OtaForGlassesService extends Service {
         // 升级完成即收干净：本次升级期间若因设备瞬态挂载失败（安全窗未 remount）锁存过告警，
         // 在此清除，避免升级成功后重进页面仍复弹「右耳数据区损坏」。
         resetRapFsDebrisSession();
+    }
+
+    /** 记录页面透传的固件版本区间，仅用于升级成功上报；重复指令不带版本时保留已有值。 */
+    private void captureFirmwareVersions(@NonNull Intent intent) {
+        String from = intent.getStringExtra(EXTRA_FW_FROM);
+        if (from != null && !from.isEmpty()) {
+            otaFwFrom = from;
+        }
+        String to = intent.getStringExtra(EXTRA_FW_TO);
+        if (to != null && !to.isEmpty()) {
+            otaFwTo = to;
+        }
     }
 
     /**
@@ -1499,7 +2282,10 @@ public class OtaForGlassesService extends Service {
                         ? VNTwin.segPrepareBoot2(boot2Bundle)
                         : VNTwin.segPrepareOtaPkg(
                                 pkgBundle.pkgLength, pkgBundle.sha256Bytes, pkgBundle.signatureBytes);
-            } catch (OtaRelayTimeoutException | OtaProtocolException | OtaLinkUnavailableException blackHole) {
+            } catch (IOException blackHole) {
+                if (!isOtaTransientReply(blackHole)) {
+                    throw blackHole;
+                }
                 // 重连/REBOOT 后指令通道无响应静默期内 SEG_PREPARE 超时属预期，不判会话异常，续重试。
                 blackholeAttempt++;
                 if (blackholeAttempt > PREPARE_BLACKHOLE_MAX_RETRIES) {
@@ -1627,7 +2413,6 @@ public class OtaForGlassesService extends Service {
                                                @NonNull Set<Integer> terminalStages,
                                                @NonNull Set<Integer> failStages,
                                                int noValidReplyToGiveUp) throws Exception {
-        stagePollCancelRequested = false;
         long deadline = SystemClock.elapsedRealtime() + idleWindowMs;
         int noValidReplyStreak = 0;
         // 无进展计时：stage|exec|lastError 三元组长时间不变即视为设备无进展。
@@ -1636,19 +2421,22 @@ public class OtaForGlassesService extends Service {
         store.appendLog("[ota-main] " + tag + " 轮询开始（节拍 " + pollIntervalMs
                 + "ms，预算 " + idleWindowMs + "ms）");
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (destroyed || serviceStopping || stagePollCancelRequested) {
-                store.appendLog("[ota-main] " + tag + " 轮询被中止（停止请求 / 服务退出）");
+            if (destroyed || serviceStopping) {
+                store.appendLog("[ota-main] " + tag + " 轮询被中止（服务退出）");
                 return null;
             }
             SystemClock.sleep(pollIntervalMs);
             OtaQueryResult queryResult;
             try {
                 queryResult = VNTwin.queryOta(POLL_QUERY_TIMEOUT_MS);
-            } catch (OtaRelayTimeoutException | OtaProtocolException | OtaLinkUnavailableException transientError) {
+            } catch (IOException transientError) {
+                if (!isOtaTransientReply(transientError)) {
+                    throw transientError;
+                }
                 noValidReplyStreak++;
                 store.appendLog("[ota-main] " + tag + " 本轮无有效回帧（" + noValidReplyStreak
                         + "/" + noValidReplyToGiveUp + "）：" + safeMessage(transientError));
-                if (transientError instanceof OtaLinkUnavailableException && boot2) {
+                if (isOtaLinkUnavailable(transientError) && boot2) {
                     // 安全模式/掉电重启期间链路会真断，boot2 会话必须重连后再继续等待推进。
                     store.appendLog("[ota-main] " + tag + " 链路不可用，尝试重连后继续轮询");
                     try {
@@ -1735,19 +2523,6 @@ public class OtaForGlassesService extends Service {
     }
 
     /**
-     * 执行窗自动轮询：START 成功后异步起后台核对，UI 可点『停止轮询』中断。
-     */
-    private void requestStopStagePolling() {
-        if (!stagePollingActive) {
-            store.appendLog("[ota-main] 当前没有正在进行的执行窗轮询");
-            return;
-        }
-        stagePollCancelRequested = true;
-        store.appendLog("[ota-main] 已请求停止执行窗轮询，将在本轮 QUERY 后退出");
-        updateNotificationContent(buildNotificationText());
-    }
-
-    /**
      * stage=10（ABORT_NEED_RETRY）按错误码分类处理。
      *
      * @return true 表示 START 续程成功并已启动执行窗轮询（调用方不必再置失败态）
@@ -1810,7 +2585,10 @@ public class OtaForGlassesService extends Service {
         int startStatus;
         try {
             startStatus = VNTwin.startOtaUpgrade();
-        } catch (OtaRelayTimeoutException | OtaProtocolException probeNoReply) {
+        } catch (IOException probeNoReply) {
+            if (!isOtaTransientReply(probeNoReply)) {
+                throw probeNoReply;
+            }
             store.appendLog("[ota-main] stage=10 START 探测无有效回帧（超时≠失败）：" + safeMessage(probeNoReply));
             return false;
         }
@@ -1892,6 +2670,39 @@ public class OtaForGlassesService extends Service {
         }
         store.appendLog("[ota-main] ABORT 已受理但未在窗口内确认 Idle");
         return false;
+    }
+
+    /**
+     * 关闭设备侧残留的 FILE 上传会话（FILE CLOSE，sessionId=0），属尽力而为、不重试、不判失败。
+     *
+     * <p>背景：进程被「最近任务划掉」时不会走 {@code Service.onDestroy}，ch29 被粗暴掐断，
+     * 设备侧那次 FILE 会话从未收到 FILE CLOSE 而残留半开。此后设备的控制面仍正常
+     * （ABORT/QUERY/FILE OPEN 均有应答），但数据面不再回 FILE_ACK——重传卡在「传输中 0%」、
+     * 约 4×65s 后抛 {@code FILE_ACK timed out.}。实测单纯 ABORT 或重建 ch29 都无法自愈。</p>
+     */
+    private void closeStaleRemoteFileSession() {
+        try {
+            int closeStatus = VNTwin.closeRemoteFile(FILE_UPLOAD_SESSION_ID);
+            store.appendLog("[ota-main] 残留 FILE 会话清场 FILE CLOSE rx status="
+                    + OtaLabels.formatOtaStatus(closeStatus));
+        } catch (Exception closeError) {
+            store.appendLog("[ota-main] 残留 FILE 会话清场 FILE CLOSE 未确认（尽力而为，不判失败）："
+                    + safeMessage(closeError));
+        }
+    }
+
+    /**
+     * 冷重启 OTA 数据通道（OtaChan）：停掉当前 ch29 连接，令后续上传重新建链。
+     *
+     * <p>用于残留会话清场后，强制丢弃可能仍被设备侧绑定到旧 FILE 会话的 ch29 数据通路；
+     * 重建由随后 {@link #ensureOtaTransferReady()} 在检测到信道非 READY 时自动完成。</p>
+     */
+    private void restartOtaChanForCleanRetransmit() {
+        if (!VNTwin.isOtaChanRunning()) {
+            return;
+        }
+        store.appendLog("[ota-chan] 残留会话清场：冷重启 OtaChan（先停，上传链路随后重建）");
+        VNTwin.stopOtaChan();
     }
 
     /**
@@ -2137,33 +2948,35 @@ public class OtaForGlassesService extends Service {
                     return null;
                 }
                 return result;
-            } catch (OtaRelayTimeoutException relayTimeout) {
-                // {0x10,0xFF}：新固件回报设备侧中继超时，指令通道可达——幂等重试若干次。
-                relayAttempt++;
-                if (relayAttempt > PREPARE_RELAY_MAX_RETRIES) {
-                    store.appendLog("[boot2-gate] " + tag + " PREPARE 中继超时重试耗尽（"
-                            + PREPARE_RELAY_MAX_RETRIES + " 次）：" + safeMessage(relayTimeout));
+            } catch (Exception prepareError) {
+                if (prepareError instanceof OtaRelayTimeoutException) {
+                    // {0x10,0xFF}：新固件回报设备侧中继超时，指令通道可达——幂等重试若干次。
+                    relayAttempt++;
+                    if (relayAttempt > PREPARE_RELAY_MAX_RETRIES) {
+                        store.appendLog("[boot2-gate] " + tag + " PREPARE 中继超时重试耗尽（"
+                                + PREPARE_RELAY_MAX_RETRIES + " 次）：" + safeMessage(prepareError));
+                        return null;
+                    }
+                    store.appendLog("[boot2-gate] " + tag + " PREPARE 中继超时（设备回 {0x10,0xFF}），"
+                            + (PREPARE_RELAY_BACKOFF_MS / 1000) + "s 后重试 " + relayAttempt + "/"
+                            + PREPARE_RELAY_MAX_RETRIES + "：" + safeMessage(prepareError));
+                    SystemClock.sleep(PREPARE_RELAY_BACKOFF_MS);
+                } else if (isOtaTransientReply(prepareError)) {
+                    // 本地无回帧/链路不可用：重连后指令通道无响应静默期属预期，按 5s 间隔重试至多 6 次。
+                    blackholeAttempt++;
+                    if (blackholeAttempt > PREPARE_BLACKHOLE_MAX_RETRIES) {
+                        store.appendLog("[boot2-gate] " + tag + " PREPARE 无有效回帧（静默期重试已耗尽 "
+                                + PREPARE_BLACKHOLE_MAX_RETRIES + " 次）：" + safeMessage(prepareError));
+                        return null;
+                    }
+                    store.appendLog("[boot2-gate] " + tag + " PREPARE 无有效回帧（重连后指令通道静默期属预期），"
+                            + (PREPARE_BLACKHOLE_RETRY_MS / 1000) + "s 后重试 " + blackholeAttempt + "/"
+                            + PREPARE_BLACKHOLE_MAX_RETRIES + "：" + safeMessage(prepareError));
+                    SystemClock.sleep(PREPARE_BLACKHOLE_RETRY_MS);
+                } else {
+                    store.appendLog("[boot2-gate] " + tag + " PREPARE 异常：" + safeMessage(prepareError));
                     return null;
                 }
-                store.appendLog("[boot2-gate] " + tag + " PREPARE 中继超时（设备回 {0x10,0xFF}），"
-                        + (PREPARE_RELAY_BACKOFF_MS / 1000) + "s 后重试 " + relayAttempt + "/"
-                        + PREPARE_RELAY_MAX_RETRIES + "：" + safeMessage(relayTimeout));
-                SystemClock.sleep(PREPARE_RELAY_BACKOFF_MS);
-            } catch (OtaProtocolException | OtaLinkUnavailableException noReply) {
-                // 本地无回帧/链路不可用：重连后指令通道无响应静默期属预期，按 5s 间隔重试至多 6 次。
-                blackholeAttempt++;
-                if (blackholeAttempt > PREPARE_BLACKHOLE_MAX_RETRIES) {
-                    store.appendLog("[boot2-gate] " + tag + " PREPARE 无有效回帧（静默期重试已耗尽 "
-                            + PREPARE_BLACKHOLE_MAX_RETRIES + " 次）：" + safeMessage(noReply));
-                    return null;
-                }
-                store.appendLog("[boot2-gate] " + tag + " PREPARE 无有效回帧（重连后指令通道静默期属预期），"
-                        + (PREPARE_BLACKHOLE_RETRY_MS / 1000) + "s 后重试 " + blackholeAttempt + "/"
-                        + PREPARE_BLACKHOLE_MAX_RETRIES + "：" + safeMessage(noReply));
-                SystemClock.sleep(PREPARE_BLACKHOLE_RETRY_MS);
-            } catch (Exception other) {
-                store.appendLog("[boot2-gate] " + tag + " PREPARE 异常：" + safeMessage(other));
-                return null;
             }
         }
     }
@@ -2624,6 +3437,7 @@ public class OtaForGlassesService extends Service {
                 "device executing\nbytes=" + doneBytes + "/" + totalBytes
                         + "\nprogress=" + resolveUploadPercent(doneBytes, totalBytes) + "%",
                 true);
+        updateNotificationContent(buildNotificationText());
     }
 
     private int resolveUploadPercent(long writtenBytes, long totalBytes) {
@@ -2686,6 +3500,198 @@ public class OtaForGlassesService extends Service {
             name = "(unknown)";
         }
         store.setBoundDevice(name, device.getAddress());
+    }
+
+    /** 当前绑定设备的序列号；未绑定或尚未取到设备信息时返回空白串。 */
+    @NonNull
+    private String boundDeviceSn() {
+        VNDeviceInfo deviceInfo = deviceManager.getDeviceInfo();
+        String sn = deviceInfo == null ? null : deviceInfo.getSn();
+        return sn == null ? "" : sn;
+    }
+
+    /** 登记本次升级会话为「未收尾」（按设备序列号持久化，App 重启后据此重新探测）。 */
+    private void markUpgradePending(@Nullable String packagePath) {
+        markUpgradePending(packagePath, otaFwTo);
+    }
+
+    private void markUpgradePending(@Nullable String packagePath, @NonNull String fwToVersion) {
+        String sn = boundDeviceSn();
+        if (sn.isEmpty()) {
+            return;
+        }
+        String path = packagePath;
+        if (path == null || path.trim().isEmpty()) {
+            path = store.getSnapshot().inputPackagePath;
+        }
+        if (path == null || path.trim().isEmpty()) {
+            // 进程重启后内存态 inputPackagePath 已丢：回落到「静默就绪」已落盘的暂存包路径，
+            // 避免落盘空路径导致恢复时提示「升级包已失效」而无法继续。
+            path = OtaForGlassesStore.getSilentReadyPackagePath(sn);
+        }
+        if (path == null || path.trim().isEmpty()) {
+            store.appendLog("[ota-pkg] 未收尾登记无可用的升级包路径（packagePath/inputPackagePath/静默暂存路径均为空），恢复时将提示需重新下载");
+        }
+        OtaForGlassesStore.markUpgradePending(sn, path == null ? "" : path, fwToVersion);
+    }
+
+    /**
+     * 登记「本次已上传主包体积」：同时更新内存态并落盘。
+     *
+     * <p>该值是主包一致性校验（{@link #isMainPackageSettled}）的唯一依据，设备侧只回报 bundleLen、
+     * 无法自证属于本次包，故必须落盘以跨进程存活；否则进程重启后校验无据，收尾窗会一直等待导致卡在 100%。</p>
+     */
+    private void registerUploadedBundleBytes(long bundleBytes) {
+        cachedUploadedBundleBytes = bundleBytes;
+        OtaForGlassesStore.markPendingBundleBytes(boundDeviceSn(), bundleBytes);
+    }
+
+    /**
+     * 恢复「本次已上传主包体积」：内存态缺失时自持久化记录读回。
+     *
+     * <p>用于「静默就绪后手动点升级」（{@link #handleStartDirect} 直接发 START，不经过传输/前置核对，
+     * 不会重新赋值）等跨进程场景，避免收尾判定因体积未知而永久无法通过。</p>
+     */
+    private void restoreUploadedBundleBytesIfNeeded() {
+        if (cachedUploadedBundleBytes > 0L) {
+            return;
+        }
+        long persisted = OtaForGlassesStore.getPendingBundleBytes(boundDeviceSn());
+        if (persisted > 0L) {
+            cachedUploadedBundleBytes = persisted;
+            store.appendLog("[ota-main] 本次上传主包体积自持久化记录恢复：" + persisted + "B");
+        } else {
+            store.appendLog("[ota-main] 本次上传主包体积持久化记录为空，无法恢复（一致性校验将不接受据 stage 直接判完成）");
+        }
+    }
+
+    /**
+     * 探测设备侧是否仍存在未收尾的升级会话（App 重启后由页面在链路就绪时发起）。
+     *
+     * <p>判据从严：只有 QUERY 明确回报「非空闲」才认定存在未收尾会话并提示继续；
+     * 无有效回帧（旧固件不支持 SPP OTA，或设备正处在复位静默期）一律不作判定，
+     * 保留本地记录等待下一次探测。</p>
+     */
+    private void handleProbeResume() {
+        String sn = boundDeviceSn();
+        if (sn.isEmpty() || !OtaForGlassesStore.isUpgradePending(sn)) {
+            return;
+        }
+        if (isDirectSessionActive()) {
+            // 本次会话仍在推进（例如用户中途退出页面、升级仍在后台继续）：
+            // 任务本就在跑、无需提示「继续」，且并行 QUERY 会与流程自身争夺同一条指令通道，故跳过探测。
+            store.appendLog("[ota-main] 探测未收尾升级：本次升级会话仍在推进，跳过探测");
+            return;
+        }
+        if (!deviceManager.isLinkHandshakeReady()) {
+            // 冷启动后链路尚未握手：OTA 只依赖链路握手（L3），故这里等待指令通道就绪后再查询。
+            store.appendLog("[ota-main] 探测未收尾升级：指令通道未就绪，等待最长 "
+                    + (CONNECT_TIMEOUT_MS / 1000) + "s");
+            try {
+                waitForConnectionStage(DeviceConnectionStage.HANDSHAKE_READY, CONNECT_TIMEOUT_MS);
+            } catch (Exception linkError) {
+                store.appendLog("[ota-main] 探测未收尾升级：指令通道始终未就绪，跳过本次探测");
+                return;
+            }
+        }
+        store.appendLog("[ota-main] 探测未收尾升级会话 sn=" + sn);
+
+        // 版本一致性核对：云端最新版本名须与本次登记的目标版本名一致，才提示继续升级。
+        // 旧记录/手动流程未记录版本名时跳过本核对，沿用原有设备侧判定。
+        String pendingFwTo = OtaForGlassesStore.getPendingFwToVersion(sn);
+        if (!TextUtils.isEmpty(pendingFwTo)) {
+            CloudLatestFw cloudFw = fetchCloudLatestDirectFw();
+            if (cloudFw == null) {
+                // 联网未取到有效响应：保守不作判定，保留本地记录等下次探测，不误清。
+                store.appendLog("[ota-main] 探测：云端版本核对无有效响应，保留记录待下次探测");
+                return;
+            }
+            if (!cloudFw.hasDirectPackage) {
+                store.appendLog("[ota-main] 探测：云端已无直连升级包，清除未收尾记录");
+                discardPendingUpgrade(sn);
+                return;
+            }
+            if (!pendingFwTo.equals(cloudFw.verName)) {
+                store.appendLog("[ota-main] 探测：云端版本 " + cloudFw.verName
+                        + " 与记录版本 " + pendingFwTo + " 不一致，清除未收尾记录");
+                discardPendingUpgrade(sn);
+                return;
+            }
+            store.appendLog("[ota-main] 探测：云端版本 " + cloudFw.verName + " 与记录一致");
+        }
+
+        OtaQueryResult queryResult = tryQueryOtaOnce();
+        if (queryResult == null) {
+            store.appendLog("[ota-main] 探测未收尾升级：QUERY 无有效回帧，不作判定");
+            return;
+        }
+        if (queryResult.stage == VNTwin.OTA_STAGE_IDLE) {
+            store.appendLog("[ota-main] 探测未收尾升级：设备已空闲，清除本地记录");
+            OtaForGlassesStore.clearUpgradePending(sn);
+            store.clearResumeDetected();
+            return;
+        }
+        if (queryResult.stage == VNTwin.OTA_STAGE_SEG_UPLOAD
+                || queryResult.stage == VNTwin.OTA_STAGE_SEG_UPLOADED) {
+            // 需求 2.6：传输类阶段（上传中/待收尾）不弹「升级未完成」框——其语义是「传输已完成、待升级」，
+            // 且 App 异常断开重连后常回落到该阶段，此时弹框会让用户莫名。仅保留升级入口/红点，不弹框。
+            store.appendLog("[ota-main] 探测未收尾升级：设备停在传输类阶段 stage="
+                    + OtaLabels.formatOtaStage(queryResult.stage) + "，不弹「升级未完成」框");
+            store.clearResumeDetected();
+            return;
+        }
+        store.appendLog("[ota-main] 探测未收尾升级：确认存在未收尾会话 stage="
+                + OtaLabels.formatOtaStage(queryResult.stage));
+        store.setResumeDetected(OtaForGlassesStore.getPendingPackagePath(sn));
+    }
+
+    /** 云端最新直连升级信息（探测核对用）。 */
+    private static class CloudLatestFw {
+        boolean hasDirectPackage;
+        @NonNull
+        String verName = "";
+    }
+
+    /**
+     * 同步拉取云端最新直连升级信息。
+     *
+     * @return 云端版本信息；设备信息缺失 / 请求失败 / 解析失败 / 超时返回 {@code null}，
+     * 调用方按「无法判定」保守保留记录。
+     */
+    @Nullable
+    private CloudLatestFw fetchCloudLatestDirectFw() {
+        VNDeviceInfo deviceInfo = deviceManager.getDeviceInfo();
+        if (deviceInfo == null) {
+            return null;
+        }
+
+        // TODO backend service: 拉取云端最新版本
+        CloudLatestFw latestFw = new CloudLatestFw();
+        return latestFw;
+    }
+
+    /** 版本核对不一致 / 云端无包：清除未收尾记录与本地已备升级包快照，不弹恢复提示。 */
+    private void discardPendingUpgrade(@NonNull String sn) {
+        OtaForGlassesStore.clearUpgradePending(sn);
+        store.clearResumeDetected();
+        store.clearPreparedPackage(getString(R.string.ota_direct_detail_package_released));
+    }
+
+    /**
+     * 正式直连升级会话是否仍在推进（准备 / 传输 / 升级 / 设备侧收尾，或执行窗轮询进行中）。
+     *
+     * <p>会话推进期间不发起未收尾探测：任务本就在跑、无需提示「继续」，
+     * 且探测的 QUERY 会与流程自身争夺同一条指令通道。
+     * 「待升级」（包已上传、等用户点升级）不在其列——该态下后台无推进动作，
+     * 探测既无冲突，也能顺势引导用户回来续走。</p>
+     */
+    private boolean isDirectSessionActive() {
+        int phase = store.getSnapshot().directPhase;
+        return phase == OtaForGlassesStore.DIRECT_PHASE_PREPARING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_UPGRADING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_FINALIZING
+                || stagePollingActive;
     }
 
     private void waitForConnectionStage(int targetStage, long timeoutMs) throws Exception {
@@ -3063,30 +4069,25 @@ public class OtaForGlassesService extends Service {
     }
 
     private void ensureForeground(@NonNull String contentText) {
-        Intent activityIntent = new Intent(this, OtaForGlassesActivity.class);
-        PendingIntent pendingIntent = PendingIntent.getActivity(
-                this,
-                0,
-                activityIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        if (notificationManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = notificationManager.getNotificationChannel(NOTIFICATION_CHANNEL_ID);
-            if (channel == null) {
-                channel = new NotificationChannel(
-                        NOTIFICATION_CHANNEL_ID,
-                        getString(R.string.ota_direct_notification_channel),
-                        NotificationManager.IMPORTANCE_LOW);
-                notificationManager.createNotificationChannel(channel);
-            }
+        PendingIntent pendingIntent = buildContentPendingIntent(0);
+        ensureProgressChannel();
+        // 新一轮在途作业开始：清掉上一次遗留的失败结果通知，避免旧结论误导。
+        if (notificationManager != null) {
+            notificationManager.cancel(RESULT_NOTIFICATION_ID);
         }
         notificationBuilder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 : new NotificationCompat.Builder(this);
         notificationBuilder.setContentTitle(getString(R.string.ota_direct_notification_title));
-        notificationBuilder.setContentText(contentText);
         notificationBuilder.setSmallIcon(R.mipmap.ic_launcher);
         notificationBuilder.setOngoing(true);
         notificationBuilder.setContentIntent(pendingIntent);
+        // 新建的 builder 必须写入一次内容：先复位去重基线，避免被上一轮的值判为「无变化」。
+        lastNotificationText = "";
+        lastNotificationPercent = Integer.MIN_VALUE;
+        // 新会话开始：允许该会话再次发终态收尾通知。
+        lastTerminalNotifiedPhase = Integer.MIN_VALUE;
+        applyNotificationContent(contentText, notificationBuilder);
         Notification notification = notificationBuilder.build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(FOREGROUND_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
@@ -3095,28 +4096,221 @@ public class OtaForGlassesService extends Service {
         }
     }
 
+    /**
+     * 更新前台通知文案/进度。
+     *
+     * <p>仅在确有在途作业（前台通知已挂）时生效：无在途会话时一律不改通知，避免通知栏残留
+     * 「空闲/失败」这类与实际进度无关的条目。文案与进度均无变化时不重复 notify。</p>
+     */
     private void updateNotificationContent(@NonNull String contentText) {
         if (notificationBuilder == null || notificationManager == null) {
-            ensureForeground(contentText);
             return;
         }
-        notificationBuilder.setContentText(contentText);
+        int phase = store.getSnapshot().directPhase;
+        if (phase == OtaForGlassesStore.DIRECT_PHASE_DONE
+                || phase == OtaForGlassesStore.DIRECT_PHASE_ALREADY_LATEST) {
+            // 成功终态后一律不允许再挂/更新前台进度通知：否则任何一次迟到的状态刷新
+            // （页面 onResume 的状态刷新等）都会把「升级完成」重新挂成常驻通知。
+            detachForegroundNotification();
+            return;
+        }
+        if (!applyNotificationContent(contentText, notificationBuilder)) {
+            return;
+        }
+        notificationBuilder.setOngoing(true);
         notificationManager.notify(FOREGROUND_ID, notificationBuilder.build());
     }
 
+    /**
+     * 依据当前阶段与进度写入通知文案与进度条（文案里不出现内部阶段标签/boot2 等细节）。
+     *
+     * @return true 表示文案或进度相对上次确有变化（调用方据此决定是否真正 notify）。
+     */
+    private boolean applyNotificationContent(@NonNull String stageText,
+                                             @NonNull NotificationCompat.Builder builder) {
+        int percent = buildNotificationProgressPercent();
+        String text = percent >= 0
+                ? getString(R.string.ota_notif_subtitle_with_percent, stageText, percent)
+                : stageText;
+        boolean changed = !text.equals(lastNotificationText) || percent != lastNotificationPercent;
+        lastNotificationText = text;
+        lastNotificationPercent = percent;
+        builder.setContentText(text);
+        if (percent >= 0) {
+            builder.setProgress(100, percent, false);
+        } else {
+            builder.setProgress(0, 0, false);
+        }
+        return changed;
+    }
+
+    /** 当前阶段是否有百分比进度：仅「下载/传输/升级」三个阶段有，其余隐藏进度条（返回 -1）。 */
+    private int buildNotificationProgressPercent() {
+        OtaForGlassesStore.Snapshot snapshot = store.getSnapshot();
+        switch (snapshot.directPhase) {
+            case OtaForGlassesStore.DIRECT_PHASE_DOWNLOADING:
+            case OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING:
+            case OtaForGlassesStore.DIRECT_PHASE_UPGRADING:
+                return snapshot.otaUploadProgress;
+            default:
+                return -1;
+        }
+    }
+
+    private void ensureProgressChannel() {
+        if (notificationManager == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        if (notificationManager.getNotificationChannel(NOTIFICATION_CHANNEL_ID) == null) {
+            NotificationChannel channel = new NotificationChannel(
+                    NOTIFICATION_CHANNEL_ID,
+                    getString(R.string.ota_direct_notification_channel),
+                    NotificationManager.IMPORTANCE_LOW);
+            notificationManager.createNotificationChannel(channel);
+        }
+    }
+
+    private void ensureResultChannel() {
+        if (notificationManager == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        if (notificationManager.getNotificationChannel(RESULT_CHANNEL_ID) == null) {
+            NotificationChannel channel = new NotificationChannel(
+                    RESULT_CHANNEL_ID,
+                    getString(R.string.ota_notif_result_channel),
+                    NotificationManager.IMPORTANCE_DEFAULT);
+            notificationManager.createNotificationChannel(channel);
+        }
+    }
+
+    /** 通知点击语义 = 「回到当前升级会话的页面」：复用已有实例、带到前台，不带业务 extra。 */
+    private PendingIntent buildContentPendingIntent(int requestCode) {
+        Intent activityIntent = new Intent(this, OtaForGlassesActivity.class);
+        activityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(
+                this,
+                requestCode,
+                activityIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /**
+     * 失败结果通知：普通（可清除、点击即消）通知，走独立结果渠道，让用户离开页面后仍能感知失败，
+     * 点击回到页面重试。仅在非静默失败时发。
+     */
+    private void postResultNotification() {
+        if (notificationManager == null) {
+            return;
+        }
+        ensureResultChannel();
+        String guide = store.getSnapshot().otaFailureGuide;
+        CharSequence text = TextUtils.isEmpty(guide) ? getString(R.string.ota_notif_failed) : guide;
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, RESULT_CHANNEL_ID)
+                .setContentTitle(getString(R.string.ota_direct_notification_title))
+                .setContentText(text)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setAutoCancel(true)
+                .setOngoing(false)
+                .setContentIntent(buildContentPendingIntent(1));
+        notificationManager.notify(RESULT_NOTIFICATION_ID, builder.build());
+    }
+
+    /**
+     * 静默流程被前置校验/电量门槛拦截、未实际下载传输时，撤掉前台通知，不在通知栏残留；
+     * 下次真正需要展示通知时由 ensureForeground 重新挂载。
+     */
+    private void detachForegroundNotification() {
+        try {
+            // true：移除前台服务并连带撤掉通知
+            stopForeground(true);
+            if (notificationManager != null) {
+                // 前台进度通知与上一次的失败结果通知一并撤掉：避免成功收尾后通知栏残留无关条目。
+                // 失败结果通知在 settleNotificationOnTerminal 中于本方法之后（主线程）重新发出，不受影响。
+                notificationManager.cancel(FOREGROUND_ID);
+                notificationManager.cancel(RESULT_NOTIFICATION_ID);
+            }
+        } catch (Throwable ignore) {
+        }
+        notificationBuilder = null;
+        lastNotificationText = "";
+        lastNotificationPercent = Integer.MIN_VALUE;
+    }
+
+    /**
+     * 恢复弹窗进入固件页：撤掉静默阶段遗留的前台通知。
+     * 下载 / 准备 / 传输 / 升级 / 收尾等在途干活态保留通知，避免误撤保活通知。
+     */
+    private void handleDetachNotification() {
+        int phase = store.getSnapshot().directPhase;
+        boolean inProgress = phase == OtaForGlassesStore.DIRECT_PHASE_PREPARING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_DOWNLOADING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_UPGRADING
+                || phase == OtaForGlassesStore.DIRECT_PHASE_FINALIZING
+                || stagePollingActive;
+        if (inProgress) {
+            store.appendLog("[ota-notif] 在途阶段 phase=" + phase + "，保留前台通知");
+            return;
+        }
+        store.appendLog("[ota-notif] 恢复入口进入固件页，撤掉静默遗留通知 phase=" + phase);
+        detachForegroundNotification();
+    }
+
+    /**
+     * 拉起前台通知瞬间的初始文案：按「该动作将进入的阶段」给出，避免挂起瞬间闪出与任务无关的旧文案。
+     * 静默准备从「获取升级包」开始；外部包传输先进入「设备预处理」；升级直达「设备升级中」。
+     * 全程不出现「上传/下载」及 boot2 等内部字样。
+     */
+    @NonNull
+    private String initialNotificationTextFor(@NonNull String action) {
+        switch (action) {
+            case ACTION_OTA_START_DIRECT:
+                return getString(R.string.ota_notif_stage_upgrading);
+            case ACTION_OTA_TRANSFER_EXTERNAL:
+                return getString(R.string.ota_notif_stage_device_preparing);
+            case ACTION_SILENT_PREPARE:
+            default:
+                return getString(R.string.ota_notif_stage_fetching_pkg);
+        }
+    }
+
+    /**
+     * 通知文案：全部面向用户，按直连升级阶段（{@code DIRECT_PHASE_*}）给出，不出现任何内部
+     * 阶段标签（OTA Main/OTA Command/BOOT2 等），也不出现「上传/下载」与 boot2 字样。
+     */
     @NonNull
     private String buildNotificationText() {
         OtaForGlassesStore.Snapshot snapshot = store.getSnapshot();
-        if (snapshot.otaChanState == VNTwin.OTA_CHAN_STATE_READY) {
-            return getString(R.string.ota_direct_notification_ota_ready);
+        switch (snapshot.directPhase) {
+            case OtaForGlassesStore.DIRECT_PHASE_DOWNLOADING:
+                return getString(R.string.ota_notif_stage_fetching_pkg);
+            case OtaForGlassesStore.DIRECT_PHASE_PREPARING:
+                return getString(R.string.ota_notif_stage_device_preparing);
+            case OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING:
+                return getString(R.string.ota_notif_stage_transferring);
+            case OtaForGlassesStore.DIRECT_PHASE_TRANSFER_DONE:
+                return getString(R.string.ota_direct_stage_transfer_done);
+            case OtaForGlassesStore.DIRECT_PHASE_UPGRADING:
+                return getString(R.string.ota_notif_stage_upgrading);
+            case OtaForGlassesStore.DIRECT_PHASE_FINALIZING:
+                return getString(R.string.ota_direct_stage_finalizing);
+            case OtaForGlassesStore.DIRECT_PHASE_DONE:
+                return getString(R.string.ota_notif_completed);
+            case OtaForGlassesStore.DIRECT_PHASE_ALREADY_LATEST:
+                return getString(R.string.ota_direct_stage_already_latest);
+            case OtaForGlassesStore.DIRECT_PHASE_FAILED:
+                return getString(R.string.ota_notif_failed);
+            default:
+                break;
         }
+        // 兜底：按链路就绪态给通用可读描述；不暴露内部阶段标签。
         if (snapshot.linkConnected && snapshot.handshakeReady) {
             return getString(R.string.ota_direct_notification_link_ready);
         }
-        if (snapshot.packageReady) {
-            return getString(R.string.ota_direct_notification_package_ready);
-        }
-        return snapshot.stage;
+        return getString(R.string.ota_notif_idle);
     }
 
     @NonNull
@@ -3132,6 +4326,24 @@ public class OtaForGlassesService extends Service {
         }
         String message = throwable.getMessage();
         return message == null ? throwable.getClass().getSimpleName() : message;
+    }
+
+    /**
+     * OTA 回帧瞬时错误（无有效回帧 / 协议空帧 / 中继超时 / 链路闪断）：一律按「结果未知」续巡或重试，
+     * 不得据此判失败。
+     *
+     * <p>SDK 侧协议空帧（如 QUERY 回帧短于 14 字节）已在 SDK 内归位为 {@link OtaProtocolException}；
+     * 三类命名异常同为 {@link IOException} 子类，本方法即全流程唯一的「瞬时回帧错误」判定入口。</p>
+     */
+    private static boolean isOtaTransientReply(@Nullable Throwable throwable) {
+        return throwable instanceof OtaProtocolException
+                || throwable instanceof OtaRelayTimeoutException
+                || throwable instanceof OtaLinkUnavailableException;
+    }
+
+    /** OTA 链路不可用（真断链语义）：需重连后续巡，而非当作设备迟滞。 */
+    private static boolean isOtaLinkUnavailable(@Nullable Throwable throwable) {
+        return throwable instanceof OtaLinkUnavailableException;
     }
 
     @NonNull

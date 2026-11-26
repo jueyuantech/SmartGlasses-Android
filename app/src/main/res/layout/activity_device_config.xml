@@ -306,6 +306,7 @@
                         android:textSize="18dp" />
                 </RelativeLayout>
 
+
                 <RelativeLayout
                     android:id="@+id/rl_container_wear_detection"
                     android:layout_width="match_parent"

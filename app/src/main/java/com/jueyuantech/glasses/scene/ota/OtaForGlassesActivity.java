@@ -1,5 +1,6 @@
 package com.jueyuantech.glasses.scene.ota;
 
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.ColorStateList;
@@ -10,7 +11,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -19,6 +19,7 @@ import android.widget.RelativeLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
@@ -27,24 +28,30 @@ import androidx.core.content.ContextCompat;
 
 import com.jueyuantech.glasses.HomeActivity;
 import com.jueyuantech.glasses.R;
+import com.jueyuantech.glasses.common.UserPromptHelper;
 import com.jueyuantech.glasses.device.DeviceManager;
-import com.jueyuantech.glasses.net.HttpRequestV1;
-import com.jueyuantech.glasses.net.OkHttpException;
-import com.jueyuantech.glasses.net.RequestParams;
-import com.jueyuantech.glasses.net.ResponseDownloadCallback;
 import com.jueyuantech.glasses.net.bean.v2.LatestFwInfoV2;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
+import com.jueyuantech.venussdk.bean.VNDeviceInfo;
 import com.jueyuantech.venussdk.bean.VNSystemStatus;
 import com.jueyuantech.venussdk.cb.VNCommonCallBack;
 
 import java.io.File;
 import java.io.Serializable;
 
+import okhttp3.Call;
+
 public class OtaForGlassesActivity extends AppCompatActivity
         implements View.OnClickListener, OtaForGlassesStore.Listener {
 
     public static final int OTA_TYPE_1 = 1;
+    /** 入口标记：本次进入是「继续未完成的升级」（由主页在探测确认后拉起）。 */
+    private static final String EXTRA_RESUME_UPGRADE = "extra_resume_upgrade";
+    /** 入口标记：本次进入是「本地升级包」（调试用），无云端固件信息，直接从本地包起传。 */
+    public static final String EXTRA_LOCAL_PACKAGE = "extra_local_package";
+    /** 入口标记：本次进入前已请求停止静默任务，页面先以干净的手动升级起点渲染。 */
+    private static final String EXTRA_MANUAL_TAKEOVER = "extra_manual_takeover";
     private static final String LOG_PREFIX = "[ota-direct] ";
 
     private static final int DIRECT_STATE_IDLE = 0;
@@ -91,9 +98,9 @@ public class OtaForGlassesActivity extends AppCompatActivity
     private TextView mOtaStep3Label;
     private View mOtaLine1;
     private View mOtaLine2;
+    private View mOtaStepperCl;
     private TextView mOtaStageDescTv;
     private TextView mOtaKeepHintTv;
-    private TextView mStopUpgradeTv;
 
     private int mCurType = OTA_TYPE_1;
     private int mDirectState = DIRECT_STATE_IDLE;
@@ -102,11 +109,60 @@ public class OtaForGlassesActivity extends AppCompatActivity
     private boolean mRapFsWarned = false;
     /** 眼镜电量异步刷新进行中：入口按钮呈现「读取电量…」并禁用，避免重复触发。 */
     private boolean mBatteryChecking = false;
+    /** 本次进入是否为「继续未完成的升级」入口（按钮文案与进度提示按此呈现）。 */
+    private boolean mResumeEntry = false;
+    /** 本次进入是否为「本地升级包」入口（调试用）：无云端固件信息，直接从本地包起传。 */
+    private boolean mLocalPackageEntry = false;
+    /** 从设备页手动接管静默任务：取消收敛完成前，页面先按干净起点渲染。 */
+    private boolean mManualTakeoverEntry = false;
+    /** 用户已进入手动升级页，服务正在停止后台静默任务。 */
+    private boolean mSilentCanceling = false;
+    /** 本次进入是否为「静默就绪」入口：静默已传好云端最新包，隐藏阶段图标、直接第 3 步。 */
+    private boolean mSilentReady = false;
+    /**
+     * 本次升级会话是否为「从已就绪包起步」（由服务写入快照的会话来源）。
+     *
+     * <p>与 {@link #mSilentReady}（入口判定）的区别：会话来源是会话级事实，入口判定只是首次进入
+     * 时的推导。两者任一成立即按「跳过前两步」呈现，从而保证通知等无上下文的入口进来也一致。</p>
+     */
+    private boolean mSessionStaged = false;
     private final Handler mBatteryHandler = new Handler(Looper.getMainLooper());
     private final Runnable mBatteryReadTimeoutRunnable = this::onBatteryReadTimeout;
     @Nullable
+    private Call mManualDownloadCall;
+    @Nullable
     private LatestFwInfoV2 fwInfoV2;
     private String filePath;
+
+    /**
+     * 构造「继续未完成的升级」入口：由主页在链路就绪并探测确认设备侧仍有升级记录后调用。
+     *
+     * <p>携带确认到的原始升级包路径，页面按「可继续」态呈现，用户点主按钮即重新发起传输；
+     * 设备侧的实际阶段分流由服务侧的会话前置核对完成。</p>
+     */
+    @NonNull
+    public static Intent buildResumeIntent(@NonNull Context context, @NonNull String packagePath) {
+        Intent intent = new Intent(context, OtaForGlassesActivity.class);
+        intent.putExtra("ota_type", OTA_TYPE_1);
+        intent.putExtra(EXTRA_RESUME_UPGRADE, true);
+        intent.putExtra(OtaForGlassesService.EXTRA_PACKAGE_PATH, packagePath);
+        return intent;
+    }
+
+    /**
+     * 构造「静默就绪」入口：由主页在确认「静默已完成待升级」后调用。
+     *
+     * <p>携带本次要升级的云端固件信息即可：设备已持有该包，页面经 {@link #detectSilentReadyEntry()}
+     * 判定后直接进入第 3 步「待升级」，跳过下载与传输。刻意不带 {@code extra_manual_takeover}，
+     * 避免被当作「手动接管」走完整流程。</p>
+     */
+    @NonNull
+    public static Intent buildSilentReadyIntent(@NonNull Context context, @NonNull LatestFwInfoV2 fwInfo) {
+        Intent intent = new Intent(context, OtaForGlassesActivity.class);
+        intent.putExtra("ota_type", OTA_TYPE_1);
+        intent.putExtra("ota_fw_info_h6", fwInfo);
+        return intent;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -134,18 +190,27 @@ public class OtaForGlassesActivity extends AppCompatActivity
         mOtaStep3Label = findViewById(R.id.tv_ota_step3_label);
         mOtaLine1 = findViewById(R.id.v_ota_line1);
         mOtaLine2 = findViewById(R.id.v_ota_line2);
+        mOtaStepperCl = findViewById(R.id.cl_ota_stepper);
         mOtaStageDescTv = findViewById(R.id.tv_ota_stage_desc);
         mOtaKeepHintTv = findViewById(R.id.tv_ota_keep_hint);
-        mStopUpgradeTv = findViewById(R.id.tv_stop_upgrade);
 
         mBackIv.setOnClickListener(this);
         mDownloadBtn.setOnClickListener(this);
         mUpgradeBtn.setOnClickListener(this);
-        mStopUpgradeTv.setOnClickListener(this);
         mHelpIv.setVisibility(View.GONE);
         mDebugButtonsContainerRl.setVisibility(View.GONE);
         mProgressSkb.setOnTouchListener((v, event) -> true);
 
+        // 统一接管系统返回（手势侧滑 / 返回键 / 系统返回按钮）：升级进行中弹二次确认，避免误退出中断任务。
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                handleExitRequest();
+            }
+        });
+
+        applyResumeEntryIfNeeded();
+        applyLocalEntryIfNeeded();
         updateView();
     }
 
@@ -153,7 +218,11 @@ public class OtaForGlassesActivity extends AppCompatActivity
     public void onClick(View v) {
         int id = v.getId();
         if (id == R.id.iv_back) {
-            finish();
+            handleExitRequest();
+            return;
+        }
+        if (shouldRenderCleanStart()) {
+            ToastUtil.toast(getApplicationContext(), R.string.ota_direct_canceling_silent);
             return;
         }
         if (id == R.id.btn_download) {
@@ -169,21 +238,6 @@ public class OtaForGlassesActivity extends AppCompatActivity
             onUpgradeBtnClicked();
             return;
         }
-        if (id == R.id.tv_stop_upgrade) {
-            showStopUpgradeDialog();
-        }
-    }
-
-    /** 升级执行窗轮询中随时可中止：停止后服务侧按「升级未确认」收尾，本页可重试。 */
-    private void showStopUpgradeDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.ota_direct_stop_upgrade)
-                .setMessage(R.string.ota_direct_stop_upgrade_confirm)
-                .setPositiveButton(R.string.ota_direct_stop_upgrade_negative, null)
-                .setNegativeButton(R.string.ota_direct_stop_upgrade_positive,
-                        (dialog, which) -> OtaForGlassesService.sendAction(
-                                this, OtaForGlassesService.ACTION_STOP_POLLING))
-                .show();
     }
 
     @Override
@@ -195,6 +249,10 @@ public class OtaForGlassesActivity extends AppCompatActivity
         if (snapshot.serviceRunning) {
             OtaForGlassesService.sendAction(this, OtaForGlassesService.ACTION_REFRESH_STATUS);
         }
+        // 从恢复弹窗进入：撤掉静默阶段遗留的前台通知；在途干活态由服务侧判断保留。
+        if (mResumeEntry) {
+            OtaForGlassesService.sendAction(this, OtaForGlassesService.ACTION_DETACH_NOTIFICATION);
+        }
     }
 
     @Override
@@ -205,15 +263,26 @@ public class OtaForGlassesActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        Call downloadCall = mManualDownloadCall;
+        if (downloadCall != null && !downloadCall.isCanceled()) {
+            downloadCall.cancel();
+        }
+        mManualDownloadCall = null;
         if (isFinishing()) {
             OtaForGlassesStore store = OtaForGlassesStore.getInstance();
             // 本次成功结果已呈现且用户离开：消费掉收尾态。否则服务常驻（START_STICKY）会把「升级完成」
             // 一直留在 Store 里，下次进入被当作本次状态直接展示。
+            boolean settledSuccess = mDirectState == DIRECT_STATE_DONE
+                    || mDirectState == DIRECT_STATE_ALREADY_LATEST;
             store.resetSettledDirectPhase();
             // 升级包只在同一次页面会话内复用：离开页面即丢弃，避免下次进入（可能已检测到新版本）
             // 仍拿上一次的旧包直接跳过下载。在途传输 / 待升级 / 失败重试仍需要该包，予以保留。
             if (mayDropPreparedPackageOnExit()) {
                 store.clearPreparedPackage(getString(R.string.ota_direct_detail_package_released));
+            }
+            if (settledSuccess) {
+                // 成功收尾后离开页面：再兜一层，确保通知栏不残留「升级完成」常驻通知。
+                OtaForGlassesService.sendAction(this, OtaForGlassesService.ACTION_DETACH_NOTIFICATION);
             }
         }
         cancelBatteryRefresh();
@@ -229,18 +298,13 @@ public class OtaForGlassesActivity extends AppCompatActivity
                 || mDirectState == DIRECT_STATE_ALREADY_LATEST;
     }
 
-    @Override
-    public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (isOtaInProgressState()) {
-                // 传输 / 升级 / 设备侧处理确认中：返回键二次确认，避免误退出中断任务。
-                showExitConfirmDialog();
-                return true;
-            }
+    /** 退出请求统一入口：升级进行中（传输 / 升级 / 设备侧处理确认）弹二次确认，其余情况直接退出。 */
+    private void handleExitRequest() {
+        if (isOtaInProgressState()) {
+            showExitConfirmDialog();
+        } else {
             finish();
-            return false;
         }
-        return super.onKeyDown(keyCode, event);
     }
 
     /** 升级进行中（传输 / 升级 / 设备侧处理确认）：此态下退出可能中断任务或影响设备侧记录清除。 */
@@ -252,12 +316,14 @@ public class OtaForGlassesActivity extends AppCompatActivity
     }
 
     private void showExitConfirmDialog() {
-        new AlertDialog.Builder(this)
+        AlertDialog exitConfirmDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.ota_direct_exit_confirm_title)
                 .setMessage(R.string.ota_direct_exit_confirm_message)
                 .setPositiveButton(R.string.ota_direct_exit_confirm_stay, null)
                 .setNegativeButton(R.string.ota_direct_exit_confirm_exit, (dialog, which) -> finish())
-                .show();
+                .create();
+        exitConfirmDialog.show();
+        UserPromptHelper.applyDefaultDialogWidth(this, exitConfirmDialog);
     }
 
     /** 升级完成后的退出动作：回首页并结束本页。 */
@@ -274,22 +340,104 @@ public class OtaForGlassesActivity extends AppCompatActivity
         if (mCurType == OTA_TYPE_1) {
             fwInfoV2 = getSerializableExtraCompat(intent, "ota_fw_info_h6", LatestFwInfoV2.class);
         }
+        mManualTakeoverEntry = intent.getBooleanExtra(EXTRA_MANUAL_TAKEOVER, false);
 
-        if (mDirectState == DIRECT_STATE_IDLE) {
-            mDirectState = hasPreparedPackage(OtaForGlassesStore.getInstance().getSnapshot())
+        OtaForGlassesStore.Snapshot snapshot = OtaForGlassesStore.getInstance().getSnapshot();
+        mSilentCanceling = snapshot.silentCanceling;
+        mSilentReady = detectSilentReadyEntry();
+        // 会话来源是会话级事实：页面重建（含通知入口新开实例）时说不出入口上下文，
+        // 但只要本次会话是从已就绪包起步的，就仍按「跳过前两步」呈现，与首次进入一致。
+        mSessionStaged = snapshot.sessionOrigin == OtaForGlassesStore.SESSION_ORIGIN_STAGED;
+        if (mLocalPackageEntry) {
+            // 本地包入口：直接从本地包起传，停留在「待传输」；不受静默取消中的干净起点影响。
+            mDirectState = DIRECT_STATE_TRANSFER_READY;
+        } else if (shouldRenderCleanStart()) {
+            mDirectState = DIRECT_STATE_IDLE;
+        } else if (mSilentReady || mSessionStaged) {
+            // 静默就绪入口：设备已持有云端最新包，跳过前两步，直接进入第 3 步「待升级」（需求 2.2.1）。
+            mDirectState = DIRECT_STATE_TRANSFER_DONE;
+        } else if (mDirectState == DIRECT_STATE_IDLE) {
+            mDirectState = hasPreparedPackage(snapshot)
                     ? DIRECT_STATE_TRANSFER_READY
                     : DIRECT_STATE_IDLE;
         }
-        renderProgressForState(OtaForGlassesStore.getInstance().getSnapshot());
+        renderProgressForState(snapshot);
         updateButtons();
     }
 
-    @Override
+    /**
+     * 静默就绪入口判定：仅当设备已就绪的静默包版本 == 本次要升级的云端版本名（与设计 §4.5 比较 B 同口径）
+     * 时，视为「静默已就绪」——可直接跳过下载与传输、只执行第 3 步。云端版本已更新时不成立，回落完整流程。
+     */
+    private boolean detectSilentReadyEntry() {
+        if (fwInfoV2 == null) {
+            return false;
+        }
+        VNDeviceInfo deviceInfo = DeviceManager.getInstance().getDeviceInfo();
+        String sn = deviceInfo == null ? null : deviceInfo.getSn();
+        if (TextUtils.isEmpty(sn) || !OtaForGlassesStore.isSilentReady(sn)) {
+            return false;
+        }
+        String stagedVer = OtaForGlassesStore.getSilentReadyVersion(sn);
+        String cloudVer = fwInfoV2.getVerName();
+        return !TextUtils.isEmpty(cloudVer) && cloudVer.equals(stagedVer);
+    }
+
+    /**
+     * App 重启后继续未完成升级的入口：由主页在链路就绪并探测确认后，带包路径拉起本页。
+     *
+     * <p>页面按「可继续」态呈现，用户点主按钮即重新发起传输；真正的阶段分流（设备已接收 /
+     * 执行推进中 / 需重传）由服务侧的会话前置核对完成，页面不自行判断。</p>
+     */
+    private void applyResumeEntryIfNeeded() {
+        Intent intent = getIntent();
+        if (!intent.getBooleanExtra(EXTRA_RESUME_UPGRADE, false)) {
+            return;
+        }
+        // 本次已消费该提示：清掉快照中的探测结果，避免返回主页时重复弹框。
+        OtaForGlassesStore.getInstance().clearResumeDetected();
+        String resumePath = intent.getStringExtra(OtaForGlassesService.EXTRA_PACKAGE_PATH);
+        if (TextUtils.isEmpty(resumePath)) {
+            // 本地升级包已失效：回退到正常入口，由用户重新下载。
+            ToastUtil.toast(getApplicationContext(), R.string.ota_direct_resume_package_missing);
+            return;
+        }
+        mResumeEntry = true;
+        filePath = resumePath;
+        mDirectState = DIRECT_STATE_TRANSFER_READY;
+    }
+
+    /**
+     * 本地升级包入口（调试用）：以本地包路径直接进入「待传输」态，跳过下载。
+     *
+     * <p>与恢复入口的区别：不消费恢复探测结果，不携带云端固件信息，也不参与静默就绪判定；
+     * 后续传输 / 校验 / 升级链路与云端包完全一致。</p>
+     */
+    private void applyLocalEntryIfNeeded() {
+        Intent intent = getIntent();
+        if (!intent.getBooleanExtra(EXTRA_LOCAL_PACKAGE, false)) {
+            return;
+        }
+        String path = intent.getStringExtra(OtaForGlassesService.EXTRA_PACKAGE_PATH);
+        if (TextUtils.isEmpty(path)) {
+            ToastUtil.toast(getApplicationContext(), R.string.ota_direct_resume_package_missing);
+            finish();
+            return;
+        }
+        mLocalPackageEntry = true;
+        filePath = path;
+        mDirectState = DIRECT_STATE_TRANSFER_READY;
+    }
+
     public void onSnapshotChanged(@NonNull OtaForGlassesStore.Snapshot snapshot) {
         renderSnapshot(snapshot);
     }
 
     private void renderSnapshot(@NonNull OtaForGlassesStore.Snapshot snapshot) {
+        mSilentCanceling = snapshot.silentCanceling;
+        if (!snapshot.silentCanceling) {
+            mManualTakeoverEntry = false;
+        }
         applyServicePhase(snapshot);
         renderProgressForState(snapshot);
         updateButtons();
@@ -312,12 +460,22 @@ public class OtaForGlassesActivity extends AppCompatActivity
      * 用服务侧阶段覆盖本地状态；服务未运行时一律作废，回落到「可传输 / 待下载」。
      */
     private void applyServicePhase(@NonNull OtaForGlassesStore.Snapshot snapshot) {
+        if (shouldRenderCleanStart()) {
+            // 本地包入口同样停在「待传输」，静默取消收敛后即可继续。
+            mDirectState = mLocalPackageEntry ? DIRECT_STATE_TRANSFER_READY : DIRECT_STATE_IDLE;
+            return;
+        }
+        mSessionStaged = snapshot.sessionOrigin == OtaForGlassesStore.SESSION_ORIGIN_STAGED;
         int phase = snapshot.serviceRunning
                 ? snapshot.directPhase
                 : OtaForGlassesStore.DIRECT_PHASE_IDLE;
         switch (phase) {
             case OtaForGlassesStore.DIRECT_PHASE_PREPARING:
                 mDirectState = DIRECT_STATE_PREPARING;
+                break;
+            case OtaForGlassesStore.DIRECT_PHASE_DOWNLOADING:
+                // 静默下载阶段：后台正在下载固件，同步显示下载进度
+                mDirectState = DIRECT_STATE_DOWNLOADING;
                 break;
             case OtaForGlassesStore.DIRECT_PHASE_TRANSFERRING:
                 mDirectState = DIRECT_STATE_TRANSFERRING;
@@ -341,6 +499,12 @@ public class OtaForGlassesActivity extends AppCompatActivity
                 mDirectState = DIRECT_STATE_FINALIZING;
                 break;
             default:
+                if (mSilentReady || mSessionStaged) {
+                    // 已就绪包起步：设备已持有云端最新包，服务未运行时也停在「待升级」第 3 步，
+                    // 不回落下载/传输（否则会把用户误导去重新下载）。
+                    mDirectState = DIRECT_STATE_TRANSFER_DONE;
+                    break;
+                }
                 if (mDirectState >= DIRECT_STATE_TRANSFERRING) {
                     mDirectState = hasPreparedPackage(snapshot)
                             ? DIRECT_STATE_TRANSFER_READY
@@ -351,9 +515,19 @@ public class OtaForGlassesActivity extends AppCompatActivity
     }
 
     private void renderProgressForState(@NonNull OtaForGlassesStore.Snapshot snapshot) {
+        if (shouldRenderCleanStart()) {
+            updateProgress(0, getString(R.string.ota_direct_progress_canceling_silent));
+            return;
+        }
         switch (mDirectState) {
             case DIRECT_STATE_DOWNLOADING:
-                // 下载链自己维护进度，此处不覆盖
+                if (mDownloadInProgress) {
+                    return;
+                }
+                // 静默下载阶段：从 Store 读取进度显示
+                updateProgress(snapshot.otaUploadProgress,
+                        getString(R.string.ota_direct_progress_downloading_with_percent,
+                                snapshot.otaUploadProgress));
                 return;
             case DIRECT_STATE_PREPARING:
                 // 传输前的设备准备（boot2 检查/boot2 刷写、重连等待）：无百分比语义，只呈现「准备中」。
@@ -393,7 +567,9 @@ public class OtaForGlassesActivity extends AppCompatActivity
                 }
                 return;
             case DIRECT_STATE_TRANSFER_READY:
-                updateProgress(100, getString(R.string.ota_direct_progress_wait_transfer));
+                updateProgress(100, getString(mResumeEntry
+                        ? R.string.ota_direct_resume_hint
+                        : R.string.ota_direct_progress_wait_transfer));
                 return;
             default:
                 updateProgress(0, getString(R.string.ota_direct_progress_wait_download));
@@ -424,6 +600,8 @@ public class OtaForGlassesActivity extends AppCompatActivity
                     Intent retryIntent = new Intent(this, OtaForGlassesService.class);
                     retryIntent.setAction(OtaForGlassesService.ACTION_OTA_TRANSFER_EXTERNAL);
                     retryIntent.putExtra(OtaForGlassesService.EXTRA_PACKAGE_PATH, filePath);
+                    putFirmwareVersions(retryIntent);
+                    putLocalFlag(retryIntent);
                     ContextCompat.startForegroundService(this, retryIntent);
                 } else {
                     mDirectState = DIRECT_STATE_UPGRADING;
@@ -449,7 +627,32 @@ public class OtaForGlassesActivity extends AppCompatActivity
         Intent transferIntent = new Intent(this, OtaForGlassesService.class);
         transferIntent.setAction(OtaForGlassesService.ACTION_OTA_TRANSFER_EXTERNAL);
         transferIntent.putExtra(OtaForGlassesService.EXTRA_PACKAGE_PATH, filePath);
+        putFirmwareVersions(transferIntent);
+        putLocalFlag(transferIntent);
         ContextCompat.startForegroundService(this, transferIntent);
+    }
+
+    /** 本地包入口透传「本地模式」标记：服务侧据此跳过云端就绪判定与状态改写。 */
+    private void putLocalFlag(@NonNull Intent intent) {
+        if (mLocalPackageEntry) {
+            intent.putExtra(OtaForGlassesService.EXTRA_LOCAL_PACKAGE, true);
+        }
+    }
+
+    /** 透传本次升级的固件版本区间：目标版本只存在于本页的最新版本信息里，服务侧拿不到。 */
+    private void putFirmwareVersions(@NonNull Intent intent) {
+        intent.putExtra(OtaForGlassesService.EXTRA_FW_FROM, currentGlassesFwVersion());
+        if (fwInfoV2 != null && fwInfoV2.getVerName() != null) {
+            intent.putExtra(OtaForGlassesService.EXTRA_FW_TO, fwInfoV2.getVerName());
+        }
+    }
+
+    /** 升级前眼镜固件版本，取设备信息缓存；未连接或未取到时返回空串。 */
+    @NonNull
+    private String currentGlassesFwVersion() {
+        VNDeviceInfo info = DeviceManager.getInstance().getDeviceInfo();
+        String fw = info == null ? null : info.getFwVer();
+        return fw == null ? "" : fw;
     }
 
     /** 启动「升级」：进入执行窗，交给 Service 发 START 并自动轮询。 */
@@ -467,6 +670,11 @@ public class OtaForGlassesActivity extends AppCompatActivity
      *
      * <p>眼镜电量优先取缓存；读到未知（-1）时异步刷新一次，回帧后再判定。读取失败（含超时）
      * 与电量不足一律阻断并提示，不做充电豁免。</p>
+     *
+     * <p><b>恢复（继续）流例外</b>：该流进入时设备处于 OTA 中间态，业务层按设计不在线
+     * （见服务侧「biz 未就绪（OTA 期属正常）」），经业务层读眼镜电量结构性必然失败。
+     * 已提交且已进行中的升级不应因读不到电量而阻断恢复，故恢复流只校验手机电量，
+     * 跳过眼镜电量核对，直接续走；眼镜侧电量由其自身 OTA 引擎兜底。</p>
      */
     private void runBatteryGatedAction(@NonNull Runnable action) {
         if (mBatteryChecking) {
@@ -480,6 +688,11 @@ public class OtaForGlassesActivity extends AppCompatActivity
         if (phoneBattery < MIN_PHONE_BATTERY_FOR_OTA) {
             ToastUtil.toast(getApplicationContext(), getString(
                     R.string.ota_toast_phone_battery_low_format, phoneBattery, MIN_PHONE_BATTERY_FOR_OTA));
+            return;
+        }
+        if (mResumeEntry) {
+            LogUtil.i(LOG_PREFIX + "resume entry: skip glasses battery gate (biz layer offline during OTA)");
+            action.run();
             return;
         }
         int glassesBattery = DeviceManager.getInstance().getBattery();
@@ -591,58 +804,37 @@ public class OtaForGlassesActivity extends AppCompatActivity
         updateButtons();
         updateProgress(0, getString(R.string.ota_direct_progress_downloading_with_percent, 0));
 
-        RequestParams params = new RequestParams();
-        params.put("id", String.valueOf(fwInfoV2.getId()));
-        params.put("type", String.valueOf(directPackage.getType()));
-        HttpRequestV1.downloadFirmware(params, otaFilesDir.getAbsolutePath(), new ResponseDownloadCallback() {
-            @Override
-            public void onProgress(int progress) {
-                runOnUiThread(() -> updateProgress(progress,
-                        getString(R.string.ota_direct_progress_downloading_with_percent, progress)));
-            }
+        // TODO backend service
+        // filePath = ;
+        // mDownloadInProgress = false;
+        // mDirectState = DIRECT_STATE_TRANSFER_READY;
+        // updateButtons();
+        // updateProgress(100, getString(R.string.ota_direct_progress_wait_transfer));
 
-            @Override
-            public void onSuccess(File file) {
-                LogUtil.i(LOG_PREFIX + "download finished, file=" + file.getAbsolutePath()
-                        + ", size=" + file.length());
-                runOnUiThread(() -> {
-                    // 下载到的原始升级包（未解压）直接交给 Service：解压、SHA256 校验由 Service 统一完成。
-                    filePath = file.getAbsolutePath();
-                    mDownloadInProgress = false;
-                    mDirectState = DIRECT_STATE_TRANSFER_READY;
-                    updateButtons();
-                    updateProgress(100, getString(R.string.ota_direct_progress_wait_transfer));
-                });
-            }
-
-            @Override
-            public void onFailure(OkHttpException e) {
-                runOnUiThread(() -> {
-                    LogUtil.i(e.getCode() + " " + e.getMsg());
-                    mDownloadInProgress = false;
-                    mDirectState = DIRECT_STATE_IDLE;
-                    updateButtons();
-                    updateProgress(0, getString(R.string.ota_direct_progress_download_failed));
-                    ToastUtil.toast(getApplicationContext(), R.string.ota_direct_progress_download_failed);
-                });
-            }
-        });
     }
 
     /**
-     * 按当前状态刷新按钮：一个按钮承担「开始传输 → 开始升级」两阶段，进行中置灰并给出中止出口。
+     * 按当前状态刷新按钮：一个按钮承担「开始传输 → 开始升级」两阶段，进行中置灰。
      */
     private void updateButtons() {
-        // 中止出口只在执行窗轮询阶段出现（服务侧 ACTION_STOP_POLLING 仅对该阶段生效）。
-        mStopUpgradeTv.setVisibility(View.GONE);
+        if (shouldRenderCleanStart()) {
+            showUpgradeButton(R.string.ota_direct_canceling_silent, false);
+            updateStepperUi();
+            return;
+        }
         switch (mDirectState) {
-            case DIRECT_STATE_IDLE:
+            case DIRECT_STATE_IDLE: {
+                // 无固件上下文（例如从历史残留通知直接进入）时不得给出可点的「开始下载」入口，
+                // 否则点击只会落到「固件配置为空」。此时禁用入口并提示返回首页重新检测版本。
+                boolean hasCloudPackage = getDirectPackage() != null;
                 mDownloadBtn.setVisibility(View.VISIBLE);
-                mDownloadBtn.setEnabled(!mDownloadInProgress);
+                mDownloadBtn.setEnabled(!mDownloadInProgress && hasCloudPackage);
                 mDownloadBtn.setText(R.string.ota_start_download);
                 mUpgradeBtn.setVisibility(View.GONE);
-                mOtaKeepHintTv.setVisibility(View.GONE);
+                mOtaKeepHintTv.setText(R.string.ota_direct_fw_context_missing_hint);
+                mOtaKeepHintTv.setVisibility(hasCloudPackage ? View.GONE : View.VISIBLE);
                 break;
+            }
             case DIRECT_STATE_DOWNLOADING:
                 mDownloadBtn.setVisibility(View.VISIBLE);
                 mDownloadBtn.setEnabled(false);
@@ -655,7 +847,9 @@ public class OtaForGlassesActivity extends AppCompatActivity
                 if (mBatteryChecking) {
                     showUpgradeButton(R.string.ota_btn_reading_battery, false);
                 } else {
-                    showUpgradeButton(R.string.ota_direct_start_transfer, true);
+                    showUpgradeButton(mResumeEntry
+                            ? R.string.ota_direct_resume_continue
+                            : R.string.ota_direct_start_transfer, true);
                 }
                 break;
             case DIRECT_STATE_PREPARING:
@@ -675,7 +869,6 @@ public class OtaForGlassesActivity extends AppCompatActivity
                 break;
             case DIRECT_STATE_UPGRADING:
                 showUpgradeButton(R.string.ota_direct_upgrading, false);
-                mStopUpgradeTv.setVisibility(View.VISIBLE);
                 break;
             case DIRECT_STATE_DONE:
                 // 升级完成后按钮可用，主按钮显示「完成」，点击返回首页。
@@ -697,6 +890,14 @@ public class OtaForGlassesActivity extends AppCompatActivity
                 break;
         }
         updateStepperUi();
+    }
+
+    /**
+     * 是否按「手动接管中」的干净起点渲染：静默正在被停止，或本次是由手动接管入口进入。
+     * 统一读缓存的 {@link #mSilentCanceling}（每次渲染前已由快照刷新），避免多处各读一处状态导致不一致。
+     */
+    private boolean shouldRenderCleanStart() {
+        return mSilentCanceling || mManualTakeoverEntry;
     }
 
     private void showUpgradeButton(int textRes, boolean enabled) {
@@ -740,6 +941,12 @@ public class OtaForGlassesActivity extends AppCompatActivity
     }
 
     private void updateStepperUi() {
+        if (mSilentReady || mSessionStaged) {
+            // 从已就绪包起步：设备已持有云端最新包，隐藏阶段图标，仅以进度百分比呈现（需求 2.2.1）。
+            mOtaStepperCl.setVisibility(View.GONE);
+            return;
+        }
+        mOtaStepperCl.setVisibility(View.VISIBLE);
         int step = resolveDirectStep();
         boolean allDone = mDirectState == DIRECT_STATE_DONE
                 || mDirectState == DIRECT_STATE_ALREADY_LATEST;

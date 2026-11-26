@@ -127,6 +127,29 @@
                                 android:textAppearance="@style/TextAppearance.AppCompat.Small"
                                 android:textColor="@color/title_color_dark" />
                         </com.google.android.material.card.MaterialCardView>
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/mcv_hint"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:layout_marginEnd="60dp"
+                            app:cardBackgroundColor="@color/gray_200"
+                            app:cardCornerRadius="12dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="@color/gray_500"
+                            app:strokeWidth="1dp">
+
+                            <TextView
+                                android:id="@+id/tv_hint"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingHorizontal="12dp"
+                                android:paddingVertical="10dp"
+                                android:text="—"
+                                android:textAppearance="@style/TextAppearance.AppCompat.Small"
+                                android:textColor="@color/title_color_dark" />
+                        </com.google.android.material.card.MaterialCardView>
                     </LinearLayout>
                 </LinearLayout>
             </androidx.core.widget.NestedScrollView>

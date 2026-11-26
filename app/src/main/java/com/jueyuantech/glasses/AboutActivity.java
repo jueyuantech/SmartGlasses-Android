@@ -28,6 +28,7 @@ public class AboutActivity extends AppCompatActivity implements View.OnClickList
     private TextView mAppNameTv;
     private TextView mAppVersionTv;
     private RelativeLayout mUpgradeContainerRl;
+    private View mUpgradeDotView;
     private RelativeLayout mTermsContainerRl;
     private RelativeLayout mPolicyContainerRl;
     private RelativeLayout mWithdrawContainerRl;
@@ -60,9 +61,9 @@ public class AboutActivity extends AppCompatActivity implements View.OnClickList
         mPolicyContainerRl.setOnClickListener(this);
         mUpgradeContainerRl = findViewById(R.id.rl_container_upgrade);
         mUpgradeContainerRl.setOnClickListener(this);
+        mUpgradeDotView = findViewById(R.id.view_about_upgrade_dot);
         mWithdrawContainerRl = findViewById(R.id.rl_container_withdraw_policy);
         mWithdrawContainerRl.setOnClickListener(this);
-        updateMenuItemBackgrounds();
         mAppImprovementSwitch = findViewById(R.id.switch_app_improvement_enabled);
         mAppImprovementSwitch.setChecked(MyApplication.isAppImprovementEnabled());
         mAppImprovementSwitch.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {

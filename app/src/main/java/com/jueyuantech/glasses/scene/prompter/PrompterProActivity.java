@@ -519,6 +519,13 @@ public class PrompterProActivity extends AppCompatActivity implements View.OnCli
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         if (file != null) {
+                            // 如果删的正是当前正在提词的文件，先下发切回主页指令，
+                            // 让眼镜端停止提词显示，避免删除后眼镜仍上屏旧内容。
+                            if (mServiceBound && mService != null
+                                    && TextUtils.equals(mService.getRunningDocPath(),
+                                    file.getAbsolutePath())) {
+                                mService.setViewHome();
+                            }
                             boolean ok = file.delete();
                             if (!ok) {
                                 ToastUtil.toast(PrompterProActivity.this, getString(R.string.prompter_delete_failed));

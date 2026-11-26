@@ -71,14 +71,34 @@
             android:paddingHorizontal="15dp"
             android:paddingVertical="15dp">
 
-            <TextView
-                android:id="@+id/tv_country_code"
-                android:layout_width="50dp"
+            <LinearLayout
+                android:id="@+id/ll_country_code"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_centerVertical="true"
-                android:gravity="center"
-                android:text="+86"
-                android:textAppearance="@style/TextAppearance.AppCompat.Large" />
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="5dp"
+                android:paddingVertical="5dp">
+
+                <TextView
+                    android:id="@+id/tv_country_code"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="+86"
+                    android:textAppearance="@style/TextAppearance.AppCompat.Large" />
+
+                <ImageView
+                    android:id="@+id/iv_country_code_arrow"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_marginStart="4dp"
+                    android:padding="2dp"
+                    android:src="@drawable/baseline_expand_more_24" />
+            </LinearLayout>
 
             <EditText
                 android:id="@+id/et_phone_number"
@@ -86,7 +106,7 @@
                 android:layout_height="wrap_content"
                 android:layout_centerVertical="true"
                 android:layout_marginStart="15dp"
-                android:layout_toEndOf="@id/tv_country_code"
+                android:layout_toEndOf="@id/ll_country_code"
                 android:background="@null"
                 android:gravity="center_vertical|start"
                 android:hint="@string/phone_number_login_hint"

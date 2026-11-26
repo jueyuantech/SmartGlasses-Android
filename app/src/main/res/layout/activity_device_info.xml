@@ -492,7 +492,6 @@
                         android:layout_height="wrap_content"
                         android:layout_centerVertical="true"
                         android:layout_marginStart="12dp"
-                        android:layout_toStartOf="@id/view_firmware_update_dot"
                         android:layout_toEndOf="@id/tv_firmware_label"
                         android:clickable="true"
                         android:focusable="true"
@@ -501,6 +500,21 @@
                         android:text="@string/ota_check_updates"
                         android:textAppearance="@style/TextAppearance.AppCompat.Small"
                         android:textColor="@color/venus_green" />
+
+                    <TextView
+                        android:id="@+id/tv_firmware_local_upgrade"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerVertical="true"
+                        android:layout_marginStart="12dp"
+                        android:layout_toEndOf="@id/tv_firmware_action"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:maxLines="1"
+                        android:text="@string/ota_local_file_update"
+                        android:textAppearance="@style/TextAppearance.AppCompat.Small"
+                        android:textColor="@color/venus_green"
+                        android:visibility="gone" />
 
                     <View
                         android:id="@+id/view_firmware_update_dot"

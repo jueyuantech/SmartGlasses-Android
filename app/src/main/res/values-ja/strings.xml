@@ -311,14 +311,11 @@
     <string name="title_app_policy">プライバシーポリシー</string>
     <string name="title_app_upgrade">Upgrade</string>
     <string name="title_app_sw_version">ソフトウェア版</string>
-    <string name="title_app_sw_new_version">New version found</string>
     <string name="title_app_withdraw_policy">Withdraw consent to policy</string>
     <string name="title_app_improvement">Join the User Experience Improvement Program Switch</string>
     <string name="summery_app_improvement">Enabling this feature means that you agree to join our user experience improvement program.</string>
     <string name="title_app_debug_settings">デバッグ設定</string>
 
-    <string name="label_feedback_title">Title</string>
-    <string name="label_feedback_content">Content</string>
     <string name="btn_feedback_commit">Commit</string>
 
     <string name="agreement_dialog_title">Welcome to using SmartGlasses</string>
@@ -510,6 +507,7 @@
     <string name="ota_btn_new">Go</string>
     <string name="ota_ignore">無視</string>
     <string name="ota_latest_already">現在は最新版</string>
+    <string name="app_upgrade_store_unavailable">アプリストアを開けませんでした</string>
     <string name="ota_local_file_update">ローカルグレードアップ</string>
     <string name="ota_battery_low">Battery below %1$d%%, upgrade failed to start</string>
     <string name="ota_processing_title">Warning</string>

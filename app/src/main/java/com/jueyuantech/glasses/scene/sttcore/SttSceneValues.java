@@ -3,6 +3,7 @@ package com.jueyuantech.glasses.scene.sttcore;
 public final class SttSceneValues {
     public static final String OWNER_TRANSLATE = "stt.translate";
     public static final String OWNER_TRANSCRIBE = "stt.transcribe";
+    public static final String OWNER_MINUTES = "stt.minutes";
 
     public static final String MODE_SINGLE = "single";
     public static final String MODE_DUAL = "dual";

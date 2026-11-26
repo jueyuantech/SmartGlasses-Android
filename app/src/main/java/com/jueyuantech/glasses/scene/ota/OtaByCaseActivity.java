@@ -51,10 +51,6 @@ import com.jueyuantech.glasses.FirmwareUpdateNoticeManager;
 import com.jueyuantech.glasses.HomeActivity;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.common.UserPromptHelper;
-import com.jueyuantech.glasses.net.HttpRequestV1;
-import com.jueyuantech.glasses.net.OkHttpException;
-import com.jueyuantech.glasses.net.RequestParams;
-import com.jueyuantech.glasses.net.ResponseDownloadCallback;
 import com.jueyuantech.glasses.net.bean.v2.LatestFwInfoV2;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
@@ -682,9 +678,9 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
             scanEmptyHint = emptyHint;
             listView.setEmptyView(emptyHint);
         }
+        UserPromptHelper.applyDefaultDialogWidth(this, dialog);
         if (dialog.getWindow() != null) {
             WindowManager.LayoutParams lp = dialog.getWindow().getAttributes();
-            lp.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.75f);
             lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
             dialog.getWindow().setAttributes(lp);
         }
@@ -1500,12 +1496,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         AlertDialog alertDialog = builder.create();
         skipUploadDialog = alertDialog;
         alertDialog.show();
-        if (alertDialog.getWindow() != null) {
-            WindowManager.LayoutParams lp = alertDialog.getWindow().getAttributes();
-            lp.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.8f);
-            lp.gravity = Gravity.CENTER;
-            alertDialog.getWindow().setAttributes(lp);
-        }
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private void resetLocalFlagsForNewSession() {
@@ -1865,49 +1856,9 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
         updateStepperUi();
 
         File otaFilesDir = getExternalFilesDir("VenusOTATemp");
-        RequestParams params = new RequestParams();
-        params.put("id", String.valueOf(fwInfoV2.getId()));
-        params.put("type", String.valueOf(byCasePackage.getType()));
-        HttpRequestV1.downloadFirmware(params, otaFilesDir.getAbsolutePath(), new ResponseDownloadCallback() {
-            @Override
-            public void onProgress(final int progress) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        updateProgress(progress, getString(R.string.ota_progress_downloading_format, progress));
-                    }
-                });
-            }
 
-            @Override
-            public void onSuccess(File file) {
-                filePath = file.getAbsolutePath();
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        mDownloadInProgress = false;
-                        processDownloadFinished();
-                    }
-                });
-            }
-
-            @Override
-            public void onFailure(OkHttpException e) {
-                LogUtil.i(e.getCode() + " " + e.getMsg());
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        mDownloadInProgress = false;
-                        mDownloadBtn.setEnabled(true);
-                        mDownloadBtn.setText(R.string.ota_start_download);
-                        String failedMsg = getString(R.string.ota_toast_download_failed);
-                        updateProgress(0, failedMsg);
-                        ToastUtil.toast(getApplicationContext(), failedMsg);
-                        updateStepperUi();
-                    }
-                });
-            }
-        });
+        // TODO backend service
+        processDownloadFinished();
     }
 
     private void processDownloadFinished() {
@@ -1933,12 +1884,7 @@ public class OtaByCaseActivity extends AppCompatActivity implements View.OnClick
 
         Dialog alertDialog = builder.create();
         alertDialog.show();
-        if (alertDialog.getWindow() != null) {
-            WindowManager.LayoutParams lp = alertDialog.getWindow().getAttributes();
-            lp.width = (int) (getResources().getDisplayMetrics().widthPixels * 0.8f);
-            lp.gravity = Gravity.CENTER;
-            alertDialog.getWindow().setAttributes(lp);
-        }
+        UserPromptHelper.applyDefaultDialogWidth(this, alertDialog);
     }
 
     private boolean allPermissionsGranted(@NonNull int[] grantResults) {

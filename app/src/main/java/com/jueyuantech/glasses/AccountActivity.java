@@ -7,6 +7,7 @@ import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -15,7 +16,7 @@ import android.widget.ImageView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
-import com.jueyuantech.glasses.bean.UserInfo;
+import com.jueyuantech.glasses.bean.MemberProfile;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
 
@@ -59,12 +60,13 @@ public class AccountActivity extends AppCompatActivity implements View.OnClickLi
     protected void onResume() {
         super.onResume();
 
-        UserInfo userInfo = UserManager.getInstance().loadUserInfo();
-        if (null != userInfo) {
-            mNickNameTv.setText(userInfo.getNickName());
-            mUserNameTv.setText(userInfo.getUserName());
-            mPhoneNumberTv.setText(userInfo.getPhonenumber());
-            mEmailTv.setText(userInfo.getEmail());
+        MemberProfile profile = UserManager.getInstance().loadMemberProfile();
+        if (null != profile) {
+            mNickNameTv.setText(profile.getNickname());
+            mUserNameTv.setText(profile.getNickname());
+            String phoneToShow = profile.getDisplayNumber();
+            mPhoneNumberTv.setText(TextUtils.isEmpty(phoneToShow) ? "" : phoneToShow);
+            mEmailTv.setText(profile.getEmail());
         }
     }
 

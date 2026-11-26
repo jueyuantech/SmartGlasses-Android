@@ -22,7 +22,7 @@ import android.widget.TextView;
 import com.google.gson.Gson;
 import com.jueyuantech.glasses.R;
 import com.jueyuantech.glasses.UserManager;
-import com.jueyuantech.glasses.bean.UserInfo;
+import com.jueyuantech.glasses.bean.MemberProfile;
 import com.jueyuantech.glasses.util.LogUtil;
 import com.jueyuantech.glasses.util.ToastUtil;
 
@@ -36,6 +36,7 @@ public class PhoneNumberVerifyActivity extends AppCompatActivity implements View
     private Button mLoginBtn;
 
     private String mCountryCodeStr;
+    private String mCountryDialCode;
     private String mPhoneNumberStr;
     private String mCodeUUID;
     private int mCurCountDown = 60;
@@ -69,6 +70,9 @@ public class PhoneNumberVerifyActivity extends AppCompatActivity implements View
 
         mCountryCodeStr = getIntent().getStringExtra("country_code");
         mPhoneNumberStr = getIntent().getStringExtra("phone_number");
+        // 区号统一转为纯数字上送（"+86" -> "86"）
+        mCountryDialCode = TextUtils.isEmpty(mCountryCodeStr)
+                ? "" : mCountryCodeStr.replace("+", "");
 
         mBackIv = findViewById(R.id.iv_back);
         mBackIv.setOnClickListener(this);

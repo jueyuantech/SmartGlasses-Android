@@ -7,11 +7,13 @@ import static com.jueyuantech.venussdk.VNConstant.ServiceState.CONNECT_ERROR;
 import static com.jueyuantech.venussdk.VNConstant.ServiceState.CONNECT_SUCCESS;
 
 import android.Manifest;
+import android.app.Activity;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
@@ -20,6 +22,8 @@ import android.os.PowerManager;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
+
+import java.lang.ref.WeakReference;
 
 import com.amap.api.maps.MapsInitializer;
 import com.amap.api.navi.AmapNaviPage;
@@ -65,7 +69,7 @@ import java.util.List;
 
 public class DeviceManager {
     private static volatile DeviceManager singleton;
-    private static final int LOCAL_ERR_DEVICE_SCREEN_OFF = -10001;
+    public static final int LOCAL_ERR_DEVICE_SCREEN_OFF = -10001;
     private Context mContext;
 
     private static final String MMKV_KEY_BOUNDED_DEVICE = "boundedDevice";
@@ -79,6 +83,7 @@ public class DeviceManager {
     private int mCurSysState = -1;
     private int mCurChargeState = 0;
     private int mCurBattery = -1;
+    private Integer mCurBrightness = null;
     private volatile int mCurRemoteViewId = VNConstant.View.UNKNOWN;
 
     private volatile VNSystemConfig cachedSystemConfig;
@@ -100,6 +105,8 @@ public class DeviceManager {
     private H3DeviceManagerImpl h3DeviceManagerImpl;
     private H6DeviceManagerImpl h6DeviceManagerImpl;
     private IDeviceManagerImpl activeDeviceManagerImpl;
+    /** 存活的导航页弱引用，用于眼镜切回首页时直接关闭它，避免依赖广播送达。 */
+    private WeakReference<NaviActivity> mNaviActivityRef = new WeakReference<>(null);
     private final IDeviceManagerImpl.Callback deviceManagerImplCallback = new IDeviceManagerImpl.Callback() {
         @Override
         public void onReady() {
@@ -128,6 +135,12 @@ public class DeviceManager {
         public void onBatteryChanged(int battery) {
             mCurBattery = clampBatteryLevel(battery);
             handler.sendEmptyMessage(MSG_NOTIFY_BATTERY_STATE_CHANGED);
+        }
+
+        @Override
+        public void onBrightnessChanged(int brightness) {
+            mCurBrightness = brightness;
+            handler.sendEmptyMessage(MSG_NOTIFY_BRIGHTNESS_CHANGED);
         }
 
         @Override
@@ -182,6 +195,7 @@ public class DeviceManager {
     private static final int MSG_NOTIFY_CHARGE_STATE_CHANGED = 2;
     private static final int MSG_NOTIFY_BATTERY_STATE_CHANGED = 3;
     private static final int MSG_NOTIFY_SERVICE_STATE_CHANGED = 4;
+    private static final int MSG_NOTIFY_BRIGHTNESS_CHANGED = 5;
     private static final int MSG_CONNECT = 100;
     private static final int MSG_FETCH_SYSTEM_STATUS = 101;
     private static final int MSG_FETCH_DEVICE_INFO = 102;
@@ -207,6 +221,13 @@ public class DeviceManager {
                 case MSG_NOTIFY_BATTERY_STATE_CHANGED:
                     for (DeviceStatusListener listener : deviceStatusListeners) {
                         listener.onBatteryChanged(mCurBattery);
+                    }
+                    break;
+                case MSG_NOTIFY_BRIGHTNESS_CHANGED:
+                    if (mCurBrightness != null) {
+                        for (DeviceStatusListener listener : deviceStatusListeners) {
+                            listener.onBrightnessChanged(mCurBrightness);
+                        }
                     }
                     break;
                 case MSG_NOTIFY_SERVICE_STATE_CHANGED:
@@ -237,12 +258,57 @@ public class DeviceManager {
     private DeviceManager(Context context) {
         mContext = context.getApplicationContext();
         userAutoConnectEnabled = (boolean) MmkvUtil.getInstance().decode(MMKV_KEY_USER_AUTO_CONNECT_ENABLED, true);
+        registerActivityLifecycleCallbacks();
         initDevice();
         initKeepAliveWakeLock();
         if (isBound()) {
             getActiveDeviceManagerImpl().activate();
         }
         addDeviceAssistantListener(defaultDeviceAssistantListener);
+    }
+
+    /** 记录存活的导航页，供远程回首页时直接关闭；Activity 销毁时自动清理弱引用。 */
+    private void registerActivityLifecycleCallbacks() {
+        if (!(mContext instanceof android.app.Application)) {
+            return;
+        }
+        ((android.app.Application) mContext).registerActivityLifecycleCallbacks(
+                new android.app.Application.ActivityLifecycleCallbacks() {
+                    @Override
+                    public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle savedInstanceState) {
+                    }
+
+                    @Override
+                    public void onActivityStarted(@NonNull Activity activity) {
+                    }
+
+                    @Override
+                    public void onActivityResumed(@NonNull Activity activity) {
+                        if (activity instanceof NaviActivity) {
+                            mNaviActivityRef = new WeakReference<>((NaviActivity) activity);
+                        }
+                    }
+
+                    @Override
+                    public void onActivityPaused(@NonNull Activity activity) {
+                    }
+
+                    @Override
+                    public void onActivityStopped(@NonNull Activity activity) {
+                    }
+
+                    @Override
+                    public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle outState) {
+                    }
+
+                    @Override
+                    public void onActivityDestroyed(@NonNull Activity activity) {
+                        NaviActivity naviActivity = mNaviActivityRef.get();
+                        if (naviActivity != null && naviActivity == activity) {
+                            mNaviActivityRef.clear();
+                        }
+                    }
+                });
     }
 
     private void initKeepAliveWakeLock() {
@@ -1267,6 +1333,9 @@ public class DeviceManager {
                 listener.onSysStateChanged(mCurSysState);
                 listener.onChargeStateChanged(mCurChargeState);
                 listener.onBatteryChanged(mCurBattery);
+                if (mCurBrightness != null) {
+                    listener.onBrightnessChanged(mCurBrightness);
+                }
             }
         }
     }
@@ -1289,6 +1358,12 @@ public class DeviceManager {
         void onViewChanged(int venusView);
 
         void onResourceErr();
+
+        /**
+         * 眼镜亮度变化被动上报（自动亮度触发）。默认空实现以兼容旧实现。
+         */
+        default void onBrightnessChanged(int brightness) {
+        }
     }
     /* STATUS LISTENER END */
 
@@ -1569,6 +1644,21 @@ public class DeviceManager {
         mContext.sendBroadcast(intent);
     }
 
+    /**
+     * 眼镜端回首页时，App 需要同步退出导航页。
+     * 部分机型上（比如红米）的本地广播无法送达导航页，
+     * 这里通过生命周期缓存的实例直接 finish，保证导航页被关闭、高德监听被释放。
+     * 退出后依靠应用自身的任务栈自然回退，不强制拉起首页。
+     */
+    private void closeNaviActivityIfAlive() {
+        NaviActivity naviActivity = mNaviActivityRef.get();
+        if (naviActivity != null && !naviActivity.isFinishing() && !naviActivity.isDestroyed()) {
+            LogUtil.i("closeNaviActivityIfAlive: finish alive NaviActivity");
+            naviActivity.finish();
+            mNaviActivityRef.clear();
+        }
+    }
+
     private void handleRemoteViewChanged(int venusView) {
         LogUtil.i("handleRemoteViewChanged view=" + venusView);
 
@@ -1576,6 +1666,7 @@ public class DeviceManager {
             case VNConstant.View.HOME:
                 LogUtil.i("HOME");
                 AssistantController.getInstance().onFullScreenAiExited();
+                closeNaviActivityIfAlive();
                 if (DeviceManager.getInstance().getBoundDeviceModel() == Constants.DEVICE_MODEL_H6) {
                     Intent i = new Intent(mContext, PrompterProService.class);
                     i.setAction(PrompterProService.ACTION_REMOTE_VIEW_HOME);

@@ -1193,6 +1193,12 @@ public class DeviceConfigActivity extends AppCompatActivity implements View.OnCl
         }
 
         @Override
+        public void onBrightnessChanged(int brightness) {
+            LogUtil.i("[DeviceConfigH6Dbg] onBrightnessChanged brightness=" + brightness);
+            runOnUiThread(() -> applyBrightnessToUi(brightness));
+        }
+
+        @Override
         public void onViewChanged(int venusView) {
 
         }
